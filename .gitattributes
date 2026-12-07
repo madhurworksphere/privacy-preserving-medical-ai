@@ -1,0 +1,8 @@
+# Keep line endings consistent: LF in the repository, native in the working copy.
+# Without this, Windows checkouts commit CRLF and every file looks changed.
+* text=auto eol=lf
+
+# Binary files git must not touch
+*.png binary
+*.pdf binary
+*.npy binary
