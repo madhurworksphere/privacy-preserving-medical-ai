@@ -70,6 +70,7 @@ CLIENT (holds the ONLY secret key)                SERVER (holds the model, never
 | `controller_benchmark.py` | Four strategies x eleven network conditions, end to end; writes `controller_results.json`. |
 | `docker_netem.py` | A link emulator that really drops packets: Linux `tc netem` inside a container. |
 | `controller_charts.py` | Charts for those results. |
+| `escalation_benchmark.py` | Tests precision escalation against cheap and precise baselines (a negative result; see below). |
 | `fl_planner.py` | Chooses the federated aggregation mode from the hospitals' links and the privacy requirement. |
 | `fl_planner_benchmark.py` | Calibrates that planner and validates it on links it never saw. |
 | `setup.bat`, `demo.bat`, `stop.bat`, `run.bat` | Double-click launchers, so nobody has to remember the virtual-environment path. |
@@ -526,6 +527,43 @@ drift still caught (27.9 s to 23.6 s).
 ```bash
 run.bat docker_netem.py --check    # start Docker Desktop first
 ```
+
+### A feature I measured and did not adopt: precision escalation
+
+Low encryption precision is cheap but can be unsafe: at a 2^20 scale the
+per-patient configuration has a 99th-percentile error of 1.00 while 21.9% of
+patients sit within three times that of the decision boundary, and it disagreed
+with the plaintext model on 4% of them. The same configuration measured 97.37%,
+95.61% and 98.25% accuracy in three identical profiling runs -- encryption noise
+reaching the boundary, so one patient can be diagnosed two ways.
+
+That suggested a run-time guard. A hospital cannot check an answer against the
+truth at prediction time, but it *can* ask whether the noise could have changed
+that particular answer: a score far from the boundary is safe whatever the
+noise, one closer than the noise is not. So `controller.py` can re-run just the
+borderline results on a high-precision configuration
+(`AdaptiveController(escalate=True)`).
+
+**Measured, it did not earn its place.** `escalation_benchmark.py`, 150 patients
+the profiling never saw, one patient batch of ten per request, mobile link:
+
+| arm | time | uploaded | agreement with plaintext | flagged | decisions changed |
+|---|---|---|---|---|---|
+| precise only | 169.6 s | 151.0 MB | 100% | - | - |
+| cheap, no escalation | 39.6 s | 30.9 MB | **100%** | - | - |
+| cheap + escalation | 91.1 s | 80.6 MB | 100% | 10 | **0** |
+
+Escalation flagged 10 patients, changed no diagnosis, and more than doubled both
+time and bytes. The reason is that the *static* guard already does the work: the
+optimizer rejects a configuration whose measured noise could flip decisions
+(`max_error`, and optionally `max_unstable_fraction`), so by the time a request
+runs, the configuration carrying it is already safe. The run-time check is
+insurance against a risk the constraint has removed.
+
+It is therefore **off by default** and kept as a measured negative result. It
+would matter in a setting this project does not have: a configuration chosen
+under pressure that is cheap but unsafe -- for instance a deadline so tight that
+no safe configuration fits, where answering with a caveat beats not answering.
 
 ### The same idea for training (`fl_planner.py`)
 

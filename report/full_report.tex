@@ -2574,6 +2574,14 @@ round time. Points on the dashed line are perfect predictions.}
 
 \subsection{Honest limitations of this part}
 \begin{itemize}
+  \item \textbf{A guard that measured as unnecessary.} Re-running, at higher
+        precision, any result landing within its configuration's noise of the
+        decision boundary (\file{escalation\_benchmark.py}) flagged 10 of 150
+        unseen patients, changed no diagnosis, and more than doubled time and
+        bytes (39.6 s / 30.9 MB against 91.1 s / 80.6 MB). The static
+        constraint already excludes configurations whose noise could flip a
+        decision, so the run-time check guards a risk that has been removed.
+        It is kept, off by default, as a measured negative result.
   \item \textbf{One repetition.} These sessions were run once per condition, so
         the differences are not accompanied by error bars. Differences of a few
         percent (feedback against adaptive on a stable link) are inside the
