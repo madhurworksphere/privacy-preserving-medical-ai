@@ -1,0 +1,54 @@
+{
+  "link": "mobile",
+  "batch": 10,
+  "patients": 150,
+  "patients_seen_in_profiling": false,
+  "margin_under_1": 5,
+  "margin_under_3": 17,
+  "arms": [
+    {
+      "arm": "precise",
+      "configs": [
+        "linear-n8192-s40-pf"
+      ],
+      "seconds": 169.56158300000243,
+      "upload_mb": 150.990184,
+      "agreement": 1.0,
+      "wrong_decisions": 0,
+      "accuracy": 0.98,
+      "flagged": 0,
+      "escalated": 0,
+      "decisions_changed": 0
+    },
+    {
+      "arm": "cheap",
+      "configs": [
+        "linear-n4096-s20-pf"
+      ],
+      "seconds": 39.63590520003345,
+      "upload_mb": 30.888738,
+      "agreement": 1.0,
+      "wrong_decisions": 0,
+      "accuracy": 0.98,
+      "flagged": 0,
+      "escalated": 0,
+      "decisions_changed": 0
+    },
+    {
+      "arm": "cheap+esc",
+      "configs": [
+        "linear-n4096-s20-pf",
+        "linear-n8192-s40-pf",
+        "linear-n8192-s40-pp"
+      ],
+      "seconds": 91.11407180002425,
+      "upload_mb": 80.636736,
+      "agreement": 1.0,
+      "wrong_decisions": 0,
+      "accuracy": 0.98,
+      "flagged": 10,
+      "escalated": 10,
+      "decisions_changed": 0
+    }
+  ]
+}

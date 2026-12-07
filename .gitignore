@@ -1,0 +1,76 @@
+# virtualenv
+.venv/
+venv/
+
+# python
+__pycache__/
+*.py[cod]
+
+# generated model / dataset artifacts (recreate with: python train_model.py)
+model_weights.npy
+model_bias.npy
+scaler_mean.npy
+scaler_scale.npy
+X_test_raw.npy
+y_test.npy
+
+# server output
+server.log
+
+# advanced-path artifacts (recreate with train_model.py / train_nn.py)
+he_model_weights.npy
+he_model_bias.npy
+he_sigmoid_config.json
+nn_W1.npy
+nn_b1.npy
+nn_W2.npy
+nn_b2.npy
+.pytest_cache/
+results.txt
+
+# LaTeX build files
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.synctex.gz
+
+# client secret keys -- NEVER commit
+client_keys/
+
+# benchmark logs
+network_benchmark.log
+
+# TLS keys (local CA + server) -- never commit
+tls/
+
+# federated learning: hospital identity keys + consortium HE secret key
+fl_keys/
+fl_registry.json
+fl_results.json
+fl_benchmark.log
+fl_server_*.log
+diag_server.log
+
+# wiretap captures
+wiretap_insecure.txt
+wiretap_encrypted.txt
+
+# demo UI log
+demo_ui.log
+
+# adaptive controller: experiment logs (results JSON files are kept on purpose)
+controller_benchmark.log
+controller_server.log
+fl_planner_benchmark.log
+controller_loss.log
+controller_loss2.log
+docker_netem_check.json
+
+# generated deliverables and run artifacts (rebuild with the scripts)
+full_report_overleaf.zip
+escalation_server.log
+fl_nn_W1.npy
+fl_nn_b1.npy
+fl_nn_W2.npy
+fl_nn_b2.npy

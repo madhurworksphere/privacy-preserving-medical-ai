@@ -1,0 +1,187 @@
+{
+  "rounds": 3,
+  "validation": [
+    {
+      "links": "mobile",
+      "hospitals": 3,
+      "mode": "plain",
+      "predicted_s": 0.23047909999217653,
+      "measured_s": 0.18954044999554753,
+      "error": 0.21598898808982822
+    },
+    {
+      "links": "mobile",
+      "hospitals": 3,
+      "mode": "secagg",
+      "predicted_s": 0.5900229999823026,
+      "measured_s": 0.5159922000311781,
+      "error": 0.14347271130581293
+    },
+    {
+      "links": "mobile",
+      "hospitals": 3,
+      "mode": "he",
+      "predicted_s": 0.7981136000271034,
+      "measured_s": 0.7629058500169776,
+      "error": 0.04614953471564317
+    },
+    {
+      "links": "mobile",
+      "hospitals": 8,
+      "mode": "plain",
+      "predicted_s": 0.40626918331992046,
+      "measured_s": 0.4073230999929365,
+      "error": 0.0025874218109267462
+    },
+    {
+      "links": "mobile",
+      "hospitals": 8,
+      "mode": "secagg",
+      "predicted_s": 0.9251331833686752,
+      "measured_s": 0.8428532000107225,
+      "error": 0.0976207759036876
+    },
+    {
+      "links": "mobile",
+      "hospitals": 8,
+      "mode": "he",
+      "predicted_s": 1.2176087500185662,
+      "measured_s": 1.1271460500138346,
+      "error": 0.08025818837196938
+    },
+    {
+      "links": "constrained",
+      "hospitals": 3,
+      "mode": "plain",
+      "predicted_s": 0.20455809999217653,
+      "measured_s": 0.16728364999289624,
+      "error": 0.22282183585104196
+    },
+    {
+      "links": "constrained",
+      "hospitals": 3,
+      "mode": "secagg",
+      "predicted_s": 0.45527559998230266,
+      "measured_s": 0.3450824500177987,
+      "error": 0.31932412082625594
+    },
+    {
+      "links": "constrained",
+      "hospitals": 3,
+      "mode": "he",
+      "predicted_s": 2.3311790000271033,
+      "measured_s": 2.2726886000018567,
+      "error": 0.025736213938503873
+    },
+    {
+      "links": "constrained",
+      "hospitals": 8,
+      "mode": "plain",
+      "predicted_s": 0.3805387499865871,
+      "measured_s": 0.336509950022446,
+      "error": 0.13083951889447634
+    },
+    {
+      "links": "constrained",
+      "hospitals": 8,
+      "mode": "secagg",
+      "predicted_s": 0.8106742500353419,
+      "measured_s": 0.665580000000773,
+      "error": 0.21799670968839263
+    },
+    {
+      "links": "constrained",
+      "hospitals": 8,
+      "mode": "he",
+      "predicted_s": 2.7507654500185663,
+      "measured_s": 2.583916700008558,
+      "error": 0.06457203129243895
+    },
+    {
+      "links": "heterogeneous",
+      "hospitals": 5,
+      "mode": "plain",
+      "predicted_s": 0.30079513332327407,
+      "measured_s": 0.23143189999973401,
+      "error": 0.2997133641629342
+    },
+    {
+      "links": "heterogeneous",
+      "hospitals": 5,
+      "mode": "secagg",
+      "predicted_s": 0.7240670733368516,
+      "measured_s": 0.5093806000077166,
+      "error": 0.4214657435439881
+    },
+    {
+      "links": "heterogeneous",
+      "hospitals": 5,
+      "mode": "he",
+      "predicted_s": 0.9659116600236886,
+      "measured_s": 0.775621550012147,
+      "error": 0.2453388640485316
+    }
+  ],
+  "choices": [
+    {
+      "links": "mobile",
+      "hospitals": 3,
+      "picked": "secagg",
+      "truth": "secagg",
+      "correct": true,
+      "picked_vs_best": 1.0,
+      "always_secagg_vs_best": 1.0,
+      "always_he_vs_best": 1.4785220589979464
+    },
+    {
+      "links": "mobile",
+      "hospitals": 8,
+      "picked": "secagg",
+      "truth": "secagg",
+      "correct": true,
+      "picked_vs_best": 1.0,
+      "always_secagg_vs_best": 1.0,
+      "always_he_vs_best": 1.3372981795637668
+    },
+    {
+      "links": "constrained",
+      "hospitals": 3,
+      "picked": "secagg",
+      "truth": "secagg",
+      "correct": true,
+      "picked_vs_best": 1.0,
+      "always_secagg_vs_best": 1.0,
+      "always_he_vs_best": 6.585929246429761
+    },
+    {
+      "links": "constrained",
+      "hospitals": 8,
+      "picked": "secagg",
+      "truth": "secagg",
+      "correct": true,
+      "picked_vs_best": 1.0,
+      "always_secagg_vs_best": 1.0,
+      "always_he_vs_best": 3.8822030409651087
+    },
+    {
+      "links": "heterogeneous",
+      "hospitals": 5,
+      "picked": "secagg",
+      "truth": "secagg",
+      "correct": true,
+      "picked_vs_best": 1.0,
+      "always_secagg_vs_best": 1.0,
+      "always_he_vs_best": 1.5226758734046746
+    }
+  ],
+  "summary": {
+    "median_error": 0.14347271130581293,
+    "max_error": 0.4214657435439881,
+    "choices_correct": 5,
+    "choices_total": 5,
+    "planner_vs_best_mean": 1.0,
+    "always_secagg_vs_best_mean": 1.0,
+    "always_he_vs_best_mean": 2.9613256798722514
+  },
+  "wall_minutes": 2.4677101055781048
+}

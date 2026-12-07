@@ -1,0 +1,2803 @@
+% =====================================================================
+%  Privacy-Preserving Medical AI over the Network
+%  The complete explained reference: every term, every equation.
+%
+%  HOW TO COMPILE
+%    Overleaf (easiest): New Project -> Upload Project -> upload the whole
+%    "report" folder (this .tex file and the .png charts). Set the compiler
+%    to pdfLaTeX and press Recompile. Compile TWICE so the table of
+%    contents and cross-references fill in.
+%
+%    Local: pdflatex full_report.tex   (run it twice)
+%
+%  If a chart image is missing the document still compiles; a grey box
+%  with the file name is printed in its place.
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage[most]{tcolorbox}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=NavyBlue,urlcolor=NavyBlue,citecolor=NavyBlue}
+
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\setlist{itemsep=0.15em,topsep=0.3em}
+\renewcommand{\arraystretch}{1.18}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Privacy-Preserving Medical AI over the Network}
+\rhead{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{14pt}
+
+% ---------- boxes used throughout -----------------------------------
+\newtcolorbox{simple}{colback=blue!4,colframe=NavyBlue!70,
+  title={In simple words},fonttitle=\bfseries\small,boxrule=0.6pt,arc=1mm}
+\newtcolorbox{example}{colback=green!4,colframe=ForestGreen!70,
+  title={Worked example},fonttitle=\bfseries\small,boxrule=0.6pt,arc=1mm}
+\newtcolorbox{warn}{colback=red!4,colframe=BrickRed!70,
+  title={Careful / honest limitation},fonttitle=\bfseries\small,boxrule=0.6pt,arc=1mm}
+\newtcolorbox{inproject}{colback=orange!5,colframe=orange!70!black,
+  title={Where this appears in the project},fonttitle=\bfseries\small,boxrule=0.6pt,arc=1mm}
+
+% a defined term, printed bold and coloured
+\newcommand{\term}[1]{\textbf{\color{NavyBlue}#1}}
+% a file name
+\newcommand{\file}[1]{\texttt{#1}}
+
+% figure that survives a missing image
+\newcommand{\chart}[3]{%
+  \begin{figure}[htbp]\centering
+  \IfFileExists{#1}{\includegraphics[width=#2\linewidth]{#1}}%
+  {\fbox{\parbox{0.8\linewidth}{\centering\vspace{2em}\texttt{#1} not found\vspace{2em}}}}
+  \caption{#3}\end{figure}}
+
+% tikz styles
+\tikzset{
+  box/.style={draw,rounded corners=2pt,align=center,minimum height=0.9cm,
+              inner sep=4pt,fill=white,font=\small},
+  lock/.style={box,fill=orange!15},
+  net/.style={box,fill=blue!8},
+  good/.style={box,fill=green!10},
+  bad/.style={box,fill=red!10},
+  arr/.style={-{Stealth[length=2.2mm]},thick},
+  lbl/.style={font=\scriptsize,align=center}
+}
+
+\title{\textbf{Privacy-Preserving Medical AI over the Network}\\[0.4em]
+\large Homomorphic Encryption, Federated Learning, Secure Aggregation,\\
+Differential Privacy and Network-Aware Protocol Design\\[0.6em]
+\normalsize The Complete Explained Reference: every term, every equation}
+\author{Project Report}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+Hospitals want to use machine learning to help diagnose cancer, but patient
+records are among the most sensitive data that exist. This project builds a
+system in which (1) a cloud server can run a diagnosis model on a patient's
+record \emph{while the record stays encrypted the whole time}, and (2) several
+hospitals can train one shared model together \emph{without any hospital ever
+sending its patients' data anywhere}. On top of that the system is designed as
+a real network service: it measures the network link it is running on and picks
+the cheapest way to send encrypted data, it uses TLS~1.3 and digital signatures,
+and it survives hospitals disconnecting mid-training.
+
+This document explains \emph{everything} used: from what a bit and a byte are,
+through entropy, logistic regression and neural networks, to AES, SHA-256,
+Ed25519, Shamir secret sharing, CKKS homomorphic encryption, TLS, round-trip
+time, federated averaging, secure aggregation and differential privacy. Every
+equation is explained in words and, where useful, with a small worked example.
+Section~\ref{sec:data} explains where the patient data comes from and follows one
+real record through every step; Section~\ref{sec:demo} records the results of the
+live demonstration.
+All numbers reported are measured by the project's own scripts.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{The Project in One Page}
+% =====================================================================
+
+\subsection{The problem}
+A hospital has a patient's biopsy measurements (30 numbers describing cell
+nuclei). A good machine-learning model can say ``benign'' or ``malignant''. Two
+problems stop hospitals from simply using a cloud AI service:
+
+\begin{enumerate}
+  \item \textbf{Prediction-time privacy.} To get a prediction, the hospital
+        would normally send the raw record to the cloud. Anyone who controls
+        the server (or taps the network) could read it.
+  \item \textbf{Training-time privacy.} A good model needs lots of data. Each
+        hospital alone has too few patients, but they are not allowed to pool
+        records into one central database.
+\end{enumerate}
+
+\subsection{The solution in three layers}
+\begin{center}
+\begin{tikzpicture}[node distance=0.45cm]
+\node[lock,text width=15.2cm] (c) {\textbf{Cryptography layer}: CKKS homomorphic encryption, AES-256-GCM, Ed25519, X25519, SHA-256, Shamir secret sharing, secure aggregation, differential privacy};
+\node[net,text width=15.2cm,below=of c] (n) {\textbf{Computer-networks layer}: HTTP/1.1 keep-alive, TLS 1.3, binary wire format, RTT and bandwidth measurement, network emulation, a cost model that chooses the data layout, caching, replay protection};
+\node[good,text width=15.2cm,below=of n] (m) {\textbf{Machine-learning layer}: logistic regression, polynomial sigmoid, square-activation neural network, federated averaging, non-IID hospitals, poisoning and membership-inference evaluation};
+\end{tikzpicture}
+\end{center}
+
+\subsection{Headline results (all measured)}
+\begin{center}
+\begin{tabular}{p{10.8cm}r}
+\toprule
+What was measured & Result\\
+\midrule
+Plaintext logistic regression accuracy & 98.25\%\\
+Encrypted model with polynomial sigmoid & 95.61\%\\
+Encrypted vs plaintext predictions agreement & 100\%\\
+Federated learning, 5 hospitals (all three privacy modes) & 97.37\%\\
+Federated accuracy over 8 different random splits & 97.26\% $\pm$ 0.81\\
+The weakest hospital training alone & 63.2\%\\
+Patient values visible on the wire: plain HTTP / this project & 30 of 30 / 0 of 30\\
+Entropy of payload: plain / encrypted (maximum is 8) & 5.06 / 7.97 bits per byte\\
+Adaptive layout choice correct & 18 of 18 scenarios\\
+Median error of the network cost model & 1.7\%\\
+Aggregate-inversion attack without / with differential privacy & 60\% / 13--18\% (chance)\\
+Label-flip poisoning: no defence / with clipping & 36.8\% / 86.0\%\\
+Automated tests passing & 113\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =====================================================================
+\section{The Data: Where It Comes From and How It Moves}
+\label{sec:data}
+% =====================================================================
+
+This section answers three questions a reviewer always asks: \emph{where did
+the patient data come from}, \emph{how is it sent}, and \emph{what happens to it
+on the way}. It follows the data from a hospital laboratory, through the
+network, to the cloud server and back.
+
+\subsection{Origin of the patient records}
+The records are the \term{Wisconsin Diagnostic Breast Cancer} (WDBC) dataset.
+It was collected at the University of Wisconsin Hospitals, Madison, and
+published by Dr.~William H.~Wolberg, W.~Nick Street and Olvi L.~Mangasarian
+through the UCI Machine Learning Repository in 1995. It is one of the most
+widely used medical datasets in machine-learning research.
+
+\textbf{How each record was produced in the real world:}
+\begin{enumerate}
+  \item A woman has a lump in the breast. A doctor inserts a thin needle and
+        draws out a small sample of cells. This is a \term{fine-needle aspirate}
+        (FNA), a quick, low-risk biopsy.
+  \item The cells are placed on a glass slide, stained, and photographed through a microscope.
+  \item Image-analysis software traces the outline of every \term{cell nucleus}
+        (the dark centre of a cell) in the photograph.
+  \item Ten properties of the nuclei are measured. Cancer cells tend to have
+        larger, more irregular, more varied nuclei, so these numbers carry the diagnostic signal.
+  \item A \term{pathologist} (a doctor who diagnoses disease from tissue)
+        confirms whether the lump is \emph{benign} (not cancer) or \emph{malignant}
+        (cancer). This becomes the \term{label}.
+\end{enumerate}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.35cm]
+\node[good,text width=2.2cm] (a) {Breast lump};
+\node[box,text width=2.2cm,right=of a] (b) {Needle biopsy (FNA)};
+\node[box,text width=2.2cm,right=of b] (c) {Microscope image};
+\node[box,text width=2.2cm,right=of c] (d) {Nuclei traced, 30 numbers};
+\node[good,text width=2.2cm,right=of d] (e) {Pathologist's diagnosis};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\end{tikzpicture}
+\end{center}
+
+\subsubsection{The thirty measurements}
+Each of the ten properties is summarised in three ways over all the nuclei in
+the image, giving $10\times3=30$ numbers per patient:
+\begin{itemize}
+  \item \term{mean}: the average value over the nuclei;
+  \item \term{standard error}: how much the value varies between nuclei (a measure of spread);
+  \item \term{worst}: the average of the three largest values (the most abnormal nuclei).
+\end{itemize}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.3cm}X}
+\toprule
+Property & What it means\\
+\midrule
+radius & Average distance from the centre of the nucleus to its edge. Bigger nuclei are suspicious.\\
+texture & Variation in grey level (brightness) inside the nucleus.\\
+perimeter & Length of the nucleus outline.\\
+area & Size of the nucleus in pixels.\\
+smoothness & How much the radius changes from point to point along the edge.\\
+compactness & $\text{perimeter}^2/\text{area} - 1$: how far from a perfect circle.\\
+concavity & How deep the inward dents in the outline are.\\
+concave points & How many inward dents there are.\\
+symmetry & How similar the two halves of the nucleus are.\\
+fractal dimension & How ``crinkly'' the edge is (a coastline-style measure of roughness).\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsubsection{Dataset summary}
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+Property & Value & Notes\\
+\midrule
+Patients & 569 & one row each\\
+Malignant / benign & 212 / 357 & 37\% / 63\%\\
+Measurements per patient & 30 & 10 properties $\times$ 3 summaries\\
+Missing values & 0 & every record is complete\\
+Identifiers (names, IDs, dates) & none & the dataset is \term{anonymised}\\
+Training patients & 455 & 80\%, used to build the model\\
+Test patients & 114 & 20\%, never seen in training\\
+Training patients per hospital & 116 / 83 / 7 / 59 / 190 & for federated learning\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsubsection{How the project obtains it}
+The dataset is distributed \emph{inside} the scikit-learn library, so no
+download or internet connection is needed. The project loads it with one call:
+\begin{center}
+\begin{minipage}{0.95\linewidth}
+\small
+\begin{verbatim}
+from sklearn.datasets import load_breast_cancer
+data = load_breast_cancer()
+# data.data:   569 rows x 30 measurements
+# data.target: 569 labels (1 = benign, 0 = malignant)
+\end{verbatim}
+\end{minipage}
+\end{center}
+In this dataset the label is 1 for benign and 0 for malignant.
+
+\begin{warn}
+This is a public, anonymised research dataset, and the ``hospitals'' are
+simulated by dividing it. In a real deployment the thirty numbers would come
+from each hospital's own pathology or laboratory information system, and the
+data would never be published. The cryptography and networking are identical
+either way: the system only ever sees a list of thirty numbers.
+\end{warn}
+
+\subsection{Preparing the data (done once)}
+\file{train\_model.py} (and \file{train\_nn.py} for the neural network) prepares everything:
+\begin{enumerate}
+  \item \textbf{Split.} The call
+        \texttt{train\_test\_split(test\_size=0.2, stratify=labels,} \texttt{random\_state=42)}
+        divides the 569 patients into 455 training and 114 test patients.
+        \term{Stratified} means both parts keep the same 37:63 malignant:benign
+        ratio. \texttt{random\_state=42} fixes the shuffle so every script gets the \emph{same} split.
+  \item \textbf{Learn the scaling.} From the \emph{training} patients only, compute
+        each measurement's mean $\mu_j$ and standard deviation $\sigma_j$. (Using
+        test patients here would leak information about them into the model.)
+  \item \textbf{Train the model} on the standardised training patients.
+  \item \textbf{Save files} that the other programs read:
+\end{enumerate}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{4.6cm}X>{\raggedright\arraybackslash}p{2.9cm}}
+\toprule
+File & Contents & Read by\\
+\midrule
+\file{scaler\_mean.npy}, \file{scaler\_scale.npy} & 30 means $\mu_j$, 30 standard deviations $\sigma_j$ & hospital side\\
+\file{model\_weights.npy}, \file{model\_bias.npy} & 30 weights $w_j$ and bias $b$ & server\\
+\file{X\_test\_raw.npy} & 114 test patients, raw measurements & hospital side (``new patients'')\\
+\file{y\_test.npy} & their true diagnoses & only for checking accuracy\\
+\file{he\_model\_*.npy}, \file{nn\_*.npy} & HE-friendly model, neural network & server\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\textbf{Five hospitals.} For federated learning, \file{fl\_common.py} deals the 455
+training patients out to five hospitals using a Dirichlet split (Section on
+non-IID data), deliberately uneven: 116, 83, 7, 59 and 190 patients, ranging
+from 100\% benign to 3\% benign. The 114 test patients are kept aside to
+measure every model fairly.
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.5cm and 0.4cm]
+\node[good,text width=2.6cm] (all) {569 patients\\ (scikit-learn)};
+\node[box,text width=2.6cm,right=1.3cm of all,yshift=0.9cm] (tr) {455 training};
+\node[box,text width=2.6cm,right=1.3cm of all,yshift=-0.9cm] (te) {114 test\\ (``new patients'')};
+\draw[arr] (all.east)--(tr.west); \draw[arr] (all.east)--(te.west);
+\node[good,text width=4.6cm,right=1.2cm of tr] (h) {5 hospitals: 116 / 83 / 7 / 59 / 190\\ (federated training)};
+\node[lock,text width=4.6cm,right=1.2cm of te] (q) {encrypted diagnosis\\ and accuracy measurement};
+\draw[arr] (tr)--(h); \draw[arr] (te)--(q);
+\end{tikzpicture}
+\end{center}
+
+\subsection{The journey of one record}
+Figure~\ref{fig:journey} shows the path of one patient's record when a hospital
+asks the cloud server for a diagnosis. Orange boxes are cryptographic steps.
+The patient's numbers exist in readable form only in the left column.
+
+\begin{figure}[!htb]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+\tikzset{st/.style={box,text width=3.6cm,minimum height=1.05cm}}
+\node[font=\small\scshape] at (0,0.2) {Hospital (secret key)};
+\node[font=\small\scshape] at (5.2,0.2) {Network};
+\node[font=\small\scshape] at (10.4,0.2) {Cloud server (no key)};
+\draw[gray,dashed] (2.6,-0.2)--(2.6,-10.2); \draw[gray,dashed] (7.8,-0.2)--(7.8,-10.2);
+\node[st] (s1) at (0,-1) {\textbf{1} read the record\\ \scriptsize 30 numbers, 240 bytes};
+\node[st] (s2) at (0,-2.6) {\textbf{2} standardise\\ \scriptsize $z_j=(x_j-\mu_j)/\sigma_j$};
+\node[st,fill=orange!15] (s3) at (0,-4.2) {\textbf{3} encrypt (CKKS)\\ \scriptsize $\approx$331 KB ciphertext};
+\node[st] (s4) at (0,-5.8) {\textbf{4} package and sign\\ \scriptsize \texttt{HEW1} frame, Ed25519};
+\node[st,fill=blue!8] (s5) at (5.2,-5.8) {\textbf{5} transmit\\ \scriptsize HTTP POST over TCP};
+\node[st] (s6) at (10.4,-5.8) {\textbf{6} verify\\ \scriptsize limits, signature, sequence};
+\node[st,fill=orange!15] (s7) at (10.4,-7.4) {\textbf{7} compute on ciphertext\\ \scriptsize $\sum_j w_j\,\text{Enc}(z_j)+b$};
+\node[st,fill=blue!8] (s8) at (5.2,-9.2) {\textbf{8} return\\ \scriptsize encrypted score};
+\node[st,fill=orange!15] (s9) at (0,-9.2) {\textbf{9} decrypt $\to$ diagnosis\\ \scriptsize sigmoid $\to$ probability};
+\draw[arr] (s1)--(s2); \draw[arr] (s2)--(s3); \draw[arr] (s3)--(s4);
+\draw[arr] (s4)--(s5); \draw[arr] (s5)--(s6); \draw[arr] (s6)--(s7);
+\draw[arr] (s7.south) |- (s8.east); \draw[arr] (s8)--(s9);
+\node[font=\scriptsize\itshape,text=BrickRed] at (5.2,-6.75) {only ciphertext crosses this column};
+\end{tikzpicture}
+\caption{The journey of one patient record from the hospital to the cloud server and back.}
+\label{fig:journey}
+\end{figure}
+
+\subsubsection{Step 0 (once): setting up the connection}
+Before any patient is sent:
+\begin{enumerate}
+  \item The hospital generates its CKKS keys (\file{he\_client\_v2.py}). The
+        \emph{secret key} is stored only at the hospital (\file{client\_keys/}) and never transmitted.
+  \item The hospital computes the SHA-256 hash of its \emph{public} context (the
+        encryption and evaluation keys, about 35 MB) and asks the server with an
+        HTTP \texttt{HEAD} request whether it already holds it. If not, it uploads it once with \texttt{PUT}.
+        The server refuses any context that contains a secret key.
+  \item The hospital registers a session: it sends its Ed25519 public key and a
+        signature proving it owns the matching private key. The server returns a session ID.
+\end{enumerate}
+
+\subsubsection{Each step in detail}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{c>{\raggedright\arraybackslash}p{1.6cm}X>{\raggedright\arraybackslash}p{3.6cm}}
+\toprule
+Step & Where & What happens & What the data looks like\\
+\midrule
+1 & hospital & The record is read from the hospital's system (here \file{X\_test\_raw.npy}). & 30 decimal numbers, e.g.\ radius 19.55\\
+2 & hospital & Each number is rescaled with the training statistics, $z=(x-\mu)/\sigma$, so all 30 are on the same scale and small enough for CKKS precision. & 30 numbers mostly between $-3$ and $+3$\\
+3 & hospital & \textbf{CKKS encoding}: multiply by $\Delta=2^{40}$, round, and place in a polynomial with $N=8192$ coefficients. \textbf{Encryption}: add fresh randomness and small noise under the public key. & two large polynomials; random-looking bytes, 7.97 bits/byte\\
+4 & hospital & Wrap in the binary \texttt{HEW1} frame with a JSON header (session ID, sequence number, layout). Sign SHA-256(header $\|$ ciphertext) with Ed25519. & magic bytes, header, ciphertext, signature\\
+5 & network & HTTP \texttt{POST /v2/infer/linear} over a kept-alive TCP connection to port 5001. (The federated coordinator also wraps everything in TLS~1.3.) & what a wiretap sees: 0 of 30 values found\\
+6 & server & Check every length against hard limits; the session must exist; the signature must verify; the sequence number must be larger than the last (no replays); fetch the public keys from the cache by hash. & rejected with 400/401/409 if any check fails\\
+7 & server & Evaluate the model on the ciphertext: multiply each encrypted $z_j$ by $w_j$, add the 30 results, add $b$. Rescale. The server never decrypts and cannot. & a new ciphertext containing the score\\
+8 & network & Return the encrypted score in a \texttt{HEW1} frame together with the server's compute time. & ciphertext only\\
+9 & hospital & Decrypt with the secret key (error $\approx10^{-6}$), apply the sigmoid $1/(1+e^{-s})$, read off the diagnosis. & one probability\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsubsection{Variations of the journey}
+\begin{itemize}
+  \item \textbf{Many patients at once (batched layout).} Steps 2--9 are the same,
+        but at step 3 the hospital encrypts 30 ciphertexts, each holding one
+        measurement for \emph{all} patients in its slots. One request of 9.94 MB
+        carries all 114 test patients (Section~\ref{sec:demo-batch}).
+  \item \textbf{Adaptive choice.} Before step 3, \file{adaptive\_client.py} measures
+        RTT and bandwidth and picks whichever layout is predicted to be faster.
+  \item \textbf{Federated training.} Patient records never leave the hospital
+        at all. Step 3 is replaced by \emph{local training}, and what travels is a
+        protected model update (masked, or encrypted), over TLS~1.3 (Section~\ref{sec:demo-fl}).
+\end{itemize}
+
+\subsection{Worked example: one real record, number by number}
+The first test patient (record 0), whose recorded diagnosis is
+\textbf{malignant}. Columns: the raw measurement $x$ (step 1), the training mean
+$\mu$ and standard deviation $\sigma$, the standardised value $z$ that is
+encrypted (step 2), the model weight $w$ held by the server, and the
+contribution $w\cdot z$ that the server computes on ciphertext (step 7).
+
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+Measurement & $x$ (measured) & $\mu$ & $\sigma$ & $z$ (encrypted) & $w$ & $w\cdot z$\\
+\midrule
+mean radius & 19.5500 & 14.0672 & 3.4955 & 1.569 & -0.511 & -0.802 \\
+mean texture & 28.7700 & 19.2474 & 4.4004 & 2.164 & -0.553 & -1.196 \\
+mean perimeter & 133.6000 & 91.5574 & 24.1227 & 1.743 & -0.476 & -0.830 \\
+mean area & 1207.0000 & 648.5411 & 344.5653 & 1.621 & -0.541 & -0.877 \\
+mean smoothness & 0.0926 & 0.0962 & 0.0134 & -0.265 & -0.212 & 0.056 \\
+mean compactness & 0.2063 & 0.1039 & 0.0535 & 1.916 & 0.648 & 1.242 \\
+mean concavity & 0.1784 & 0.0892 & 0.0817 & 1.092 & -0.602 & -0.658 \\
+mean concave points & 0.1144 & 0.0483 & 0.0389 & 1.699 & -0.704 & -1.196 \\
+mean symmetry & 0.1893 & 0.1806 & 0.0280 & 0.310 & -0.167 & -0.052 \\
+mean fractal dimension & 0.0623 & 0.0628 & 0.0072 & -0.070 & 0.200 & -0.014 \\
+radius error & 0.8426 & 0.3990 & 0.2675 & 1.658 & -1.083 & -1.796 \\
+texture error & 1.1990 & 1.2187 & 0.5709 & -0.035 & 0.249 & -0.009 \\
+perimeter error & 7.1580 & 2.8226 & 1.9713 & 2.199 & -0.544 & -1.197 \\
+area error & 106.4000 & 39.2437 & 41.7173 & 1.610 & -0.929 & -1.496 \\
+smoothness error & 0.0064 & 0.0071 & 0.0031 & -0.232 & -0.160 & 0.037 \\
+compactness error & 0.0476 & 0.0255 & 0.0184 & 1.199 & 0.647 & 0.776 \\
+concavity error & 0.0386 & 0.0326 & 0.0323 & 0.188 & 0.161 & 0.030 \\
+concave points error & 0.0152 & 0.0117 & 0.0063 & 0.560 & -0.444 & -0.248 \\
+symmetry error & 0.0194 & 0.0208 & 0.0088 & -0.162 & 0.360 & -0.058 \\
+fractal dimension error & 0.0053 & 0.0038 & 0.0028 & 0.524 & 0.438 & 0.229 \\
+worst radius & 25.0500 & 16.1772 & 4.7648 & 1.862 & -0.948 & -1.765 \\
+worst texture & 36.2700 & 25.6473 & 6.2186 & 1.708 & -1.255 & -2.144 \\
+worst perimeter & 178.6000 & 106.6253 & 33.1586 & 2.171 & -0.763 & -1.657 \\
+worst area & 1926.0000 & 869.0266 & 552.3190 & 1.914 & -0.948 & -1.814 \\
+worst smoothness & 0.1281 & 0.1323 & 0.0225 & -0.188 & -0.747 & 0.140 \\
+worst compactness & 0.5329 & 0.2543 & 0.1597 & 1.744 & 0.056 & 0.097 \\
+worst concavity & 0.4251 & 0.2766 & 0.2157 & 0.689 & -0.823 & -0.567 \\
+worst concave points & 0.1941 & 0.1139 & 0.0667 & 1.202 & -0.954 & -1.146 \\
+worst symmetry & 0.2818 & 0.2909 & 0.0646 & -0.140 & -0.939 & 0.132 \\
+worst fractal dimension & 0.1005 & 0.0839 & 0.0184 & 0.900 & -0.187 & -0.169 \\
+\midrule
+\multicolumn{6}{l}{sum of contributions $\sum_j w_j z_j$} & -16.950\\
+\multicolumn{6}{l}{plus bias $b$} & 0.302\\
+\multicolumn{6}{l}{\textbf{score} $s = \sum_j w_j z_j + b$} & \textbf{-16.648}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{example}
+The score is $s \approx -16.648$. The probability of a benign tumour is
+\[
+P(\text{benign}) = \frac{1}{1+e^{-s}} = \frac{1}{1+e^{16.648}} \approx 5.9\times10^{-8},
+\]
+essentially zero, so the model predicts \textbf{malignant}, matching the
+pathologist. The largest negative contributions come from worst texture,
+worst area, radius error, worst radius and worst perimeter: this patient's
+most abnormal nuclei are far larger than usual (worst area 1926 against an
+average of 869) and vary much more in size. A negative weight
+means ``pushes towards malignant'', because label 1 is benign.
+
+Under encryption the server computed exactly this sum without seeing a single
+$z$ value; the decrypted score differs from the table by about $10^{-6}$.
+\end{example}
+
+% =====================================================================
+\section{Part I --- Foundations: How Computers Store and Measure Data}
+% =====================================================================
+
+\subsection{Bit}
+A \term{bit} (binary digit) is the smallest unit of information: it is either
+0 or 1. Physically it can be a high or low voltage, a magnetised spot, or a
+light pulse on a fibre. With $k$ bits you can write $2^k$ different patterns.
+
+\subsection{Byte}
+A \term{byte} is a group of 8 bits. It can hold $2^8 = 256$ different values,
+numbered 0 to 255. Files, network packets and ciphertexts are all measured in
+bytes.
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Unit & Size & Everyday feel\\
+\midrule
+1 byte (B) & 8 bits & one text character\\
+1 kilobyte (KB) & $10^3$ bytes (or $2^{10}=1024$, a ``KiB'') & a short email\\
+1 megabyte (MB) & $10^6$ bytes & one photo\\
+1 gigabyte (GB) & $10^9$ bytes & a film\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Bits vs bytes in networking.} Network speeds are quoted in
+\emph{bits} per second: 1~Mbit/s $= 10^6$ bits/s $= 125{,}000$ bytes/s. This is
+why a ``100 Mbit'' connection downloads at about 12.5 MB per second.
+
+\begin{inproject}
+A CKKS ciphertext is about 331 KB (0.33 MB). Sending it over a 1 Mbit/s link
+takes $331{,}000 \times 8 / 10^6 \approx 2.6$ seconds. This one calculation is
+the heart of the network-aware part of the project.
+\end{inproject}
+
+\subsection{Binary, decimal and hexadecimal}
+Numbers can be written in different \term{bases}:
+\begin{itemize}
+  \item \textbf{Decimal} (base 10): digits 0--9. $\;213 = 2\cdot10^2 + 1\cdot10^1 + 3\cdot10^0$.
+  \item \textbf{Binary} (base 2): digits 0--1. $\;11010101_2 = 128+64+16+4+1 = 213$.
+  \item \textbf{Hexadecimal} (``hex'', base 16): digits 0--9 then A--F (A=10 \ldots F=15).
+        One hex digit is exactly 4 bits, so one byte is exactly two hex digits.
+        $\;213 = 13\cdot16 + 5 = \texttt{D5}_{16}$.
+\end{itemize}
+
+\subsection{Hex dump}
+A \term{hex dump} is a way of looking at raw bytes. Each row shows an offset
+(position in the file), the bytes in hex, and the same bytes as text where they
+are printable:
+\begin{center}
+\small
+\begin{verbatim}
+00000000  7b 22 66 65 61 74 75 72  65 73 22 3a 20 5b 31 39  {"features": [19
+00000010  2e 35 35 2c 20 32 30 2e  32 35 2c ...              .55, 20.25,...
+\end{verbatim}
+\end{center}
+In the unencrypted capture you can literally read \texttt{19.55} (a patient's
+measurement) on the right. In the encrypted capture the right-hand column is
+unreadable noise.
+
+\subsection{Encoding: text, UTF-8, JSON and base64}
+\begin{itemize}
+  \item \term{Encoding} means the rule for turning information into bytes.
+  \item \term{ASCII / UTF-8}: the standard rule for text. The character
+        \texttt{A} is byte 65 (\texttt{0x41}).
+  \item \term{JSON} (JavaScript Object Notation): a human-readable text format
+        for data, for example
+\begin{verbatim}
+{"id": 7, "values": [19.55, 20.25]}
+\end{verbatim}
+        Easy to read, but numbers are stored as text, which is wasteful.
+  \item \term{Base64}: a way to write arbitrary bytes using only 64 printable
+        characters (A--Z, a--z, 0--9, +, /) so they can travel inside text
+        formats like JSON. Every 3 bytes become 4 characters, so the size grows
+        by a factor of $4/3$, i.e.\ \textbf{33\% overhead}.
+\end{itemize}
+
+\begin{inproject}
+The original version sent ciphertexts as base64 inside JSON. The v2 network
+protocol (\file{wire.py}) sends them as raw binary, removing the 33\% overhead.
+Compression would not help instead: encrypted bytes are already random-looking,
+and gzip shrinks them by only 0.3\%.
+\end{inproject}
+
+\subsection{Binary wire format (frame)}
+A \term{wire format} is the exact byte layout of a message on the network. A
+\term{frame} is one complete message. The project's frame (magic \texttt{HEW1}):
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm]
+\foreach \x/\w/\lab in {0/1.6/{magic\\ \texttt{HEW1}\\4 B},1.6/1.5/{hdr\_len\\u16\\2 B},3.1/2.6/{JSON header\\(session, seq,\\timestamp)},5.7/1.5/{count\\u16\\2 B},7.2/1.6/{blob\_len\\u32\\4 B},8.8/2.6/{ciphertext\\blob\\(raw bytes)},11.4/1.3/{\ldots\\repeat}}
+  {\draw[fill=blue!6] (\x,0) rectangle ++(\w,1.3); \node[font=\scriptsize,align=center] at (\x+\w/2,0.65) {\lab};}
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+  \item \term{Magic number}: fixed bytes at the start that identify the format,
+        so garbage is rejected immediately.
+  \item \term{u16 / u32}: unsigned integers of 16 / 32 bits (2 / 4 bytes).
+  \item \term{Big-endian}: the most significant byte is written first (the
+        ``network byte order'' used by internet protocols).
+  \item \term{Length-prefixed}: each variable-sized piece is preceded by its
+        size, so the reader knows how many bytes to take.
+\end{itemize}
+
+\begin{warn}
+A parser that faces the internet must never trust a length it reads. A frame
+could claim a 4 GB blob inside a 1 KB message, making the server try to
+allocate 4 GB (a \term{denial-of-service} attack). \file{wire.py} checks every
+length against hard caps (header $\le$ 16 KB, $\le$ 64 blobs, blob $\le$ 64 MB,
+frame $\le$ 256 MB) \emph{and} against the bytes actually remaining, before
+slicing anything.
+\end{warn}
+
+\subsection{Probability}
+A \term{probability} is a number between 0 (impossible) and 1 (certain). If a
+byte is completely random, each of the 256 values has probability
+$p = 1/256$.
+
+\subsection{Logarithm}
+The \term{logarithm} base 2 answers ``2 to what power gives this?'':
+\[
+\log_2 8 = 3 \quad\text{because}\quad 2^3 = 8, \qquad \log_2 256 = 8, \qquad \log_2 1 = 0.
+\]
+It counts ``how many yes/no questions'' are needed to pick one item out of a set.
+The natural logarithm $\ln$ uses base $e\approx 2.718$ instead of 2.
+
+\subsection{Entropy}
+\term{Shannon entropy} measures how unpredictable data is, in bits:
+\begin{equation}
+H \;=\; -\sum_{i=0}^{255} p_i \log_2 p_i
+\label{eq:entropy}
+\end{equation}
+\begin{itemize}
+  \item $p_i$ = the fraction of bytes in the data that have value $i$
+        (count of value $i$ divided by total bytes).
+  \item $\log_2 p_i$ is negative (since $p_i<1$), so the minus sign makes $H$ positive.
+  \item Terms with $p_i=0$ are skipped (they contribute 0).
+\end{itemize}
+
+\begin{simple}
+Entropy is ``how surprised you are, on average, by the next byte''. English
+text uses only a few common letters, so you can often guess the next byte:
+low entropy. Encrypted data should look like a fair 256-sided die: every value
+equally likely, maximum surprise.
+\end{simple}
+
+\textbf{Bounds.} $0 \le H \le 8$ bits per byte.
+\begin{itemize}
+  \item $H=0$: every byte is the same (completely predictable).
+  \item $H=8$: all 256 values equally likely: $-\sum 256\cdot\frac{1}{256}\log_2\frac{1}{256} = \log_2 256 = 8$.
+\end{itemize}
+
+\begin{example}
+Data = \texttt{AAAB} (4 bytes). $p_A = 3/4$, $p_B = 1/4$.
+\[
+H = -\left(\tfrac34\log_2\tfrac34 + \tfrac14\log_2\tfrac14\right)
+  = -\left(0.75\times(-0.415) + 0.25\times(-2)\right) \approx 0.81 \text{ bits per byte.}
+\]
+\end{example}
+
+\begin{inproject}
+\file{wiretap.py} and \file{attacker\_demo.py} measure entropy: the plain JSON
+payload has $H = 5.06$, the encrypted payload $H = 7.97$ out of 8. High entropy
+is \emph{evidence} that the data looks random, not \emph{proof} of security. A
+badly encrypted message can also have high entropy. The real guarantee comes
+from the mathematics of Ring-LWE (Section~\ref{sec:rlwe}).
+\end{inproject}
+
+\subsection{Plaintext, ciphertext, key, cipher}
+\begin{itemize}
+  \item \term{Plaintext}: the readable data (the patient's 30 numbers).
+  \item \term{Ciphertext}: the scrambled form after encryption.
+  \item \term{Key}: the secret value that controls encryption/decryption.
+  \item \term{Cipher / encryption scheme}: the algorithm (AES, CKKS, \ldots).
+  \item \term{Encrypt}: plaintext $+$ key $\to$ ciphertext. \term{Decrypt}: the reverse.
+\end{itemize}
+
+\subsection{Floating-point numbers and fixed-point numbers}
+\begin{itemize}
+  \item \term{Floating point} (\texttt{float64}): how computers store real numbers
+        like 19.55, using 64 bits (sign, exponent, fraction). About 15--16
+        decimal digits of precision.
+  \item \term{Fixed point}: store a real number as an integer by multiplying by
+        a fixed factor. With $2^{32}$: $\;0.5 \mapsto \text{round}(0.5\times 2^{32}) = 2{,}147{,}483{,}648$.
+        Used where the cryptography only works on integers (secure aggregation).
+\end{itemize}
+
+\subsection{Modular arithmetic}
+\term{Modular arithmetic} is ``clock arithmetic'': after reaching the modulus
+you wrap around to 0. $\;a \bmod m$ is the remainder when dividing $a$ by $m$.
+\[
+(9 + 5) \bmod 12 = 2, \qquad 17 \bmod 5 = 2, \qquad (-3) \bmod 7 = 4.
+\]
+Computer integers of 64 bits naturally work modulo $2^{64}$: adding past the
+maximum wraps around. Almost all cryptography is built on modular arithmetic.
+
+\subsection{Vector, matrix, dot product}
+\begin{itemize}
+  \item A \term{vector} is an ordered list of numbers: $\mathbf{x} = (x_1,\dots,x_{30})$.
+  \item A \term{matrix} is a table of numbers (rows $\times$ columns).
+  \item The \term{dot product} of two vectors multiplies matching entries and adds:
+\end{itemize}
+\begin{equation}
+\mathbf{w}\cdot\mathbf{x} \;=\; \sum_{j=1}^{d} w_j x_j \;=\; w_1x_1 + w_2x_2 + \dots + w_dx_d .
+\end{equation}
+\begin{itemize}
+  \item The \term{L2 norm} (length) of a vector: $\;\|\mathbf{v}\|_2 = \sqrt{v_1^2 + v_2^2 + \dots + v_d^2}$.
+  \item \term{Element-wise (Hadamard) product} $\mathbf{a}\circ\mathbf{b}$: multiply matching entries, $(a_1b_1, a_2b_2,\dots)$.
+\end{itemize}
+
+% =====================================================================
+\section{Part II --- Machine Learning}
+% =====================================================================
+
+\subsection{What machine learning is}
+\term{Machine learning} (ML) means letting a computer find a rule from examples
+instead of writing the rule by hand. Here, each example is a patient's 30
+measurements plus the correct answer (benign or malignant) confirmed by a
+pathologist.
+
+\begin{itemize}
+  \item \term{Feature}: one input measurement (e.g.\ ``mean radius'').
+  \item \term{Label}: the correct answer (0 = benign, 1 = malignant).
+  \item \term{Model}: the learned rule (a set of numbers called parameters).
+  \item \term{Parameters / weights}: the numbers the model learns.
+  \item \term{Training}: adjusting the weights to fit the examples.
+  \item \term{Inference / prediction}: using the finished model on a new patient.
+  \item \term{Classification}: predicting a category (here, one of two:
+        \term{binary classification}).
+\end{itemize}
+
+\subsection{The dataset}
+The \term{Wisconsin Diagnostic Breast Cancer} dataset (bundled with
+scikit-learn): 569 patients, 30 features each, 212 malignant and 357 benign.
+The features are 10 cell-nucleus properties (radius, texture, perimeter, area,
+smoothness, compactness, concavity, concave points, symmetry, fractal
+dimension), each summarised three ways (mean, standard error, worst value).
+
+\begin{itemize}
+  \item \term{Train/test split}: 80\% of patients are used to train, 20\%
+        (114 patients) are held back to test. Testing on unseen patients shows
+        whether the model \emph{generalises} rather than memorising.
+  \item \term{Stratified split}: the benign/malignant ratio is kept the same in both parts.
+\end{itemize}
+
+\subsection{Standardisation (feature scaling)}
+Features have wildly different sizes (area $\sim$ 1000, smoothness $\sim$ 0.1).
+\term{Standardisation} rescales each feature to mean 0 and standard deviation 1:
+\begin{equation}
+z_j = \frac{x_j - \mu_j}{\sigma_j}
+\end{equation}
+\begin{itemize}
+  \item $\mu_j$ (mean) = the average of feature $j$ over the training patients: $\mu = \frac1n\sum_i x_i$.
+  \item $\sigma_j$ (standard deviation) = typical distance from the mean: $\sigma = \sqrt{\frac1n\sum_i (x_i-\mu)^2}$.
+  \item $\sigma^2$ is called the \term{variance}.
+\end{itemize}
+\begin{inproject}
+The hospital standardises \emph{before} encrypting, using $\mu$ and $\sigma$ from
+training. This matters for encryption: standardised values are small, which
+keeps CKKS numbers within their precision range.
+\end{inproject}
+
+\subsection{Logistic regression}
+\term{Logistic regression} is the simplest classifier. It computes a
+\term{score} (also called the \term{logit}) and squashes it into a probability:
+\begin{align}
+s &= \mathbf{w}\cdot\mathbf{z} + b = \sum_{j=1}^{30} w_j z_j + b \label{eq:logit}\\
+P(\text{malignant}) &= \sigma(s) = \frac{1}{1+e^{-s}} \label{eq:sigmoid}
+\end{align}
+\begin{itemize}
+  \item $\mathbf{w}$: 30 learned weights, one per feature (how much each feature pushes towards ``malignant'').
+  \item $b$: the \term{bias} (intercept), a constant shift.
+  \item $e \approx 2.718$: Euler's number.
+  \item \term{Decision rule}: predict malignant if $P > 0.5$, which is the same as $s > 0$.
+\end{itemize}
+
+\subsection{The sigmoid function}
+The \term{sigmoid} $\sigma(s)$ turns any real number into a value between 0 and
+1: $\sigma(0)=0.5$, $\sigma(+\infty)\to 1$, $\sigma(-\infty)\to 0$. It is
+S-shaped. (Do not confuse with $\sigma$ for standard deviation; context tells
+them apart.)
+
+\begin{simple}
+The score $s$ is a weighted vote of the 30 measurements. The sigmoid turns the
+vote into a percentage: a very positive vote is ``almost certainly malignant'',
+a very negative vote is ``almost certainly benign''.
+\end{simple}
+
+\subsection{Loss function, regularisation and training}
+Training chooses $\mathbf{w},b$ to minimise the \term{loss}, a number that
+measures how wrong the model is. Logistic regression uses \term{log loss}
+(binary cross-entropy):
+\begin{equation}
+L = -\frac{1}{n}\sum_{i=1}^{n}\Big[y_i \ln p_i + (1-y_i)\ln(1-p_i)\Big] + \frac{1}{2C}\|\mathbf{w}\|_2^2
+\end{equation}
+\begin{itemize}
+  \item $y_i$ = true label, $p_i$ = predicted probability for patient $i$.
+  \item If the truth is 1 and the model says $p=0.99$, the penalty $-\ln 0.99 \approx 0.01$ is tiny;
+        if it says $p=0.01$, the penalty $-\ln 0.01 \approx 4.6$ is large.
+  \item The last term is \term{L2 regularisation}: it punishes large weights.
+        $C$ controls strength: \emph{smaller} $C$ = \emph{stronger} penalty = smaller weights.
+\end{itemize}
+
+\term{Gradient descent}: repeatedly nudge each weight in the direction that lowers the loss:
+\begin{equation}
+\mathbf{w} \leftarrow \mathbf{w} - \eta\, \nabla_{\mathbf{w}} L
+\end{equation}
+\begin{itemize}
+  \item $\nabla_{\mathbf{w}} L$ (the \term{gradient}) = the vector of slopes of the loss with respect to each weight.
+  \item $\eta$ (eta) = the \term{learning rate}, the step size.
+  \item For logistic regression the gradient is simply $\frac1n\sum_i (p_i - y_i)\,\mathbf{z}_i$: ``error times input''.
+  \item \term{Epoch}: one pass over all training data. \term{Mini-batch}: a small group of examples used for one step.
+\end{itemize}
+
+\term{Adam} (Adaptive Moment Estimation) is an improved gradient descent used
+for the neural network. It keeps a running average of the gradient ($m$,
+``momentum'') and of its square ($v$) and scales each step:
+\begin{equation}
+m \leftarrow \beta_1 m + (1-\beta_1) g,\qquad
+v \leftarrow \beta_2 v + (1-\beta_2) g^2,\qquad
+w \leftarrow w - \eta\,\frac{\hat m}{\sqrt{\hat v}+\epsilon}
+\end{equation}
+with typical $\beta_1=0.9$, $\beta_2=0.999$, a tiny $\epsilon$ to avoid division
+by zero, and $\hat m,\hat v$ the bias-corrected averages.
+
+\subsection{Evaluation metrics}
+\begin{center}
+\begin{tabular}{l|cc}
+ & Predicted malignant & Predicted benign\\ \hline
+Truly malignant & TP (true positive) & FN (false negative)\\
+Truly benign & FP (false positive) & TN (true negative)\\
+\end{tabular}
+\end{center}
+This table is the \term{confusion matrix}.
+\begin{align}
+\text{Accuracy} &= \frac{TP+TN}{TP+TN+FP+FN}\\
+\text{Precision} = \frac{TP}{TP+FP},\qquad
+\text{Recall} &= \frac{TP}{TP+FN},\qquad
+F_1 = \frac{2\cdot\text{Precision}\cdot\text{Recall}}{\text{Precision}+\text{Recall}}
+\end{align}
+In medicine a false negative (missing a cancer) is usually worse than a false
+positive, so recall matters.
+
+\begin{itemize}
+  \item \term{Mean} and \term{standard deviation over seeds}: a \term{random seed}
+        fixes the random number generator so a run is repeatable. Running with 8
+        different seeds and reporting $97.26\% \pm 0.81$ shows the result is not luck.
+  \item \term{Agreement}: fraction of patients where encrypted and plaintext predictions match (100\%).
+  \item \term{Maximum absolute error}: largest $|\text{encrypted result} - \text{plain result}|$; CKKS gives about $10^{-6}$.
+\end{itemize}
+
+\subsection{Neural network with square activation}
+A \term{neural network} stacks simple layers. Each \term{neuron} computes a
+weighted sum and passes it through an \term{activation function}. The project's
+network (\file{nn\_model.py}) is 30 inputs $\to$ 4 hidden neurons $\to$ 1 output:
+\begin{align}
+\mathbf{h} &= W_1\mathbf{z} + \mathbf{b}_1 &&\text{(hidden layer: 4 weighted sums)}\\
+\mathbf{a} &= \mathbf{h}\circ\mathbf{h} &&\text{(square activation: } a_k = h_k^2\text{)}\\
+y &= \mathbf{w}_2\cdot\mathbf{a} + b_2 &&\text{(output score)}
+\end{align}
+\begin{itemize}
+  \item $W_1$: a $4\times30$ weight matrix; $\mathbf{b}_1$: 4 biases; $\mathbf{w}_2$: 4 weights; $b_2$: 1 bias.
+        Total parameters: $120+4+4+1 = 129$.
+  \item Usual networks use \term{ReLU} ($\max(0,h)$) or sigmoid. Those cannot be
+        computed on encrypted data, because encryption only supports $+$ and $\times$.
+        Squaring \emph{is} a multiplication, so it works. This idea is from
+        \term{CryptoNets} (Microsoft Research, 2016).
+\end{itemize}
+
+\subsection{Polynomial approximation of the sigmoid}
+A \term{polynomial} uses only addition and multiplication:
+$p(s) = c_0 + c_1 s + c_2 s^2 + \dots + c_k s^k$. Its \term{degree} is the
+highest power $k$. Because homomorphic encryption can only add and multiply,
+the sigmoid (which needs $e^{-s}$ and division) is replaced by a polynomial that
+imitates it on an interval $[-R, R]$.
+
+The project fits a degree-7 polynomial on $[-6,6]$ using \term{Chebyshev}
+fitting (\file{he\_sigmoid.py}). Chebyshev polynomials $T_k$ are a special family
+($T_0=1$, $T_1=x$, $T_{k+1}=2xT_k-T_{k-1}$) that spread the error evenly and are
+numerically stable. The fitted coefficients (odd powers only survive, since
+$\sigma(s)-0.5$ is an odd function):
+\[
+p(s) \approx 0.5 + 0.2352\,s - 0.01234\,s^3 + 0.000394\,s^5 - 0.00000474\,s^7 .
+\]
+
+\begin{warn}
+\textbf{The range problem.} A polynomial always shoots off to $\pm\infty$
+outside its fitting range. The ordinary model produced logits spanning
+$[-52, +15]$, far outside $[-6,6]$, so the polynomial gave nonsense like
+``probability $= -4000$''. Fix: retrain with strong regularisation ($C=0.002$)
+so weights are small and logits stay inside the range. Cost: accuracy drops
+from 98.25\% to 95.61\%. This is a genuine trade-off between privacy-friendly
+arithmetic and accuracy, and is one of the project's findings.
+\end{warn}
+
+\chart{sigmoid-approx.png}{0.85}{The true sigmoid against its polynomial
+approximations. Inside the fitting range they match; outside it they diverge.}
+
+\subsection{Federated-learning vocabulary for ML}
+\begin{itemize}
+  \item \term{IID} (independent and identically distributed): every hospital's
+        data looks like a random sample of the whole population.
+  \item \term{Non-IID}: hospitals differ (a cancer centre sees mostly malignant cases).
+        Real hospitals are non-IID, and this makes federated learning harder.
+  \item \term{Dirichlet split}: the project splits patients among hospitals using
+        a Dirichlet distribution with concentration $\alpha$. Small $\alpha$ =
+        very uneven hospitals. The measured split has one hospital with 7 patients,
+        all benign, and another 97\% malignant.
+\end{itemize}
+
+% =====================================================================
+\section{Part III --- Cryptography}
+% =====================================================================
+
+\subsection{Security goals}
+\begin{itemize}
+  \item \term{Confidentiality}: only authorised parties can read the data.
+  \item \term{Integrity}: nobody can change the data without being detected.
+  \item \term{Authentication}: you know who sent a message.
+  \item \term{Non-repudiation}: the sender cannot later deny having sent it.
+  \item \term{Freshness / replay protection}: an old message cannot be re-sent to repeat an action.
+\end{itemize}
+
+\subsection{Threat model}
+A \term{threat model} states who the attacker is and what they can do.
+\begin{itemize}
+  \item \term{Honest-but-curious} (semi-honest) server: follows the protocol but
+        tries to learn everything it sees. The main model in this project.
+  \item \term{Malicious} (active) attacker: may break the protocol, send fake data, replay messages.
+  \item \term{Passive eavesdropper}: taps the network and records bytes (\file{wiretap.py} plays this role).
+  \item \term{Adversary}: the general word for the attacker.
+\end{itemize}
+
+\subsection{Kerckhoffs's principle and security level}
+\term{Kerckhoffs's principle}: a system must be secure even if the attacker
+knows everything except the key. All algorithms here are public.
+
+\term{128-bit security} means the best known attack needs about $2^{128}$
+operations. $2^{128}\approx 3.4\times10^{38}$: all computers on Earth running
+for billions of years would not finish.
+
+\subsection{Randomness, nonces and PRGs}
+\begin{itemize}
+  \item \term{CSPRNG} (cryptographically secure random number generator): output
+        nobody can predict. Python's \texttt{os.urandom} / \texttt{secrets}.
+  \item \term{Nonce} (``number used once''): a value that must never repeat under
+        the same key. Reusing a nonce with AES-GCM destroys its security.
+  \item \term{PRG} (pseudorandom generator): stretches a short random \term{seed}
+        into a long random-looking stream. The project uses AES in counter mode
+        as a PRG: \[\text{PRG}(\text{seed}) = \text{AES}_{\text{seed}}(0)\,\|\,\text{AES}_{\text{seed}}(1)\,\|\,\text{AES}_{\text{seed}}(2)\,\|\dots\]
+        Same seed $\Rightarrow$ same stream, which is exactly what secure
+        aggregation needs.
+  \item $\|$ means \term{concatenation} (joining byte strings end to end).
+\end{itemize}
+
+\subsection{Symmetric vs asymmetric cryptography}
+\begin{center}
+\begin{tabular}{p{3.2cm}p{5.6cm}p{5.6cm}}
+\toprule
+ & Symmetric & Asymmetric (public-key)\\
+\midrule
+Keys & One shared secret key & A key pair: public key (shared) + private key (secret)\\
+Speed & Very fast & Much slower\\
+Examples here & AES-256-GCM & Ed25519, X25519, CKKS\\
+Problem it solves & Encrypting bulk data & Agreeing on keys, signatures, and encrypting to someone without a shared secret\\
+\bottomrule
+\end{tabular}
+\end{center}
+Real systems (TLS included) combine them: asymmetric to agree on a key,
+symmetric to encrypt the data.
+
+\subsection{Hash functions: SHA-256}
+A \term{cryptographic hash function} turns any input into a fixed-size
+\term{digest} (``fingerprint''). \term{SHA-256} outputs 256 bits (32 bytes, 64 hex digits).
+\begin{itemize}
+  \item \term{Deterministic}: same input $\to$ same digest.
+  \item \term{Pre-image resistant}: from a digest you cannot find the input.
+  \item \term{Collision resistant}: you cannot find two inputs with the same digest.
+  \item \term{Avalanche effect}: changing one bit of input changes about half the output bits.
+\end{itemize}
+\begin{inproject}
+\textbf{Content-addressed caching}: the server stores each client's public
+encryption context under its SHA-256 digest. Upload it once; afterwards the
+client just sends the 32-byte hash and the server uses the cached copy
+(\file{server\_v2.py}, route \texttt{/v2/contexts/<hash>}). Hashes also form the
+\term{signing digest} that Ed25519 signs.
+\end{inproject}
+
+\subsection{HMAC and HKDF}
+\begin{itemize}
+  \item \term{HMAC}: a hash combined with a key, giving a tag that proves integrity
+        and that the sender knew the key.
+  \item \term{KDF} (key-derivation function): turns a raw shared secret into
+        well-formed keys. \term{HKDF} (HMAC-based KDF) does this in two steps:
+        \emph{extract} (concentrate the randomness) and \emph{expand} (produce as
+        many key bytes as needed).
+\end{itemize}
+
+\subsection{AES and AES-256-GCM}
+\term{AES} (Advanced Encryption Standard) is the world's standard symmetric
+\term{block cipher}: it encrypts 128-bit blocks under a 128/192/256-bit key.
+\term{AES-256} uses a 256-bit key.
+
+A block cipher alone only handles one block; a \term{mode of operation} extends it:
+\begin{itemize}
+  \item \term{CTR (counter) mode}: encrypt counter values $0,1,2,\dots$ to make a
+        \term{keystream}, then XOR it with the data. \term{XOR} ($\oplus$) is
+        bitwise ``exclusive or'': $1\oplus1=0$, $1\oplus0=1$; applying the same
+        keystream twice gives back the original.
+  \item \term{GCM (Galois/Counter Mode)}: CTR encryption \emph{plus} an
+        \term{authentication tag} (16 bytes). If even one bit of the ciphertext
+        is altered, decryption fails. This is \term{AEAD}: Authenticated
+        Encryption with Associated Data.
+\end{itemize}
+\[
+(\text{ciphertext}, \text{tag}) = \text{AES-GCM-Enc}(K, \text{nonce}, \text{plaintext}, \text{AD})
+\]
+\begin{inproject}
+\file{he\_keyshare.py} encrypts the homomorphic secret key with AES-256-GCM.
+When a forged share reconstructs a wrong AES key, the GCM tag check fails and
+the forgery is rejected instead of silently producing a wrong key.
+\end{inproject}
+
+\subsection{Elliptic curves}
+An \term{elliptic curve} is a set of points $(x,y)$ satisfying an equation such
+as $y^2 = x^3 + ax + b$ over a finite field (numbers modulo a prime). Points
+can be ``added'' by a geometric rule, and adding a point $G$ to itself $k$ times
+gives $kG$ (\term{scalar multiplication}).
+\begin{itemize}
+  \item Computing $kG$ from $k$ is fast.
+  \item Recovering $k$ from $kG$ is infeasible: the \term{elliptic-curve discrete logarithm problem}.
+  \item $k$ is the private key, $kG$ the public key.
+\end{itemize}
+\term{Curve25519} (prime $2^{255}-19$) is a fast, carefully designed curve.
+\term{Ed25519} and \term{X25519} both use it.
+
+\subsection{Digital signatures: Ed25519}
+A \term{digital signature} proves a message came from the private-key holder
+and was not modified.
+\begin{align*}
+\text{signature} &= \text{Sign}(\text{private key}, \text{message})\\
+\text{Verify}(\text{public key}, \text{message}, \text{signature}) &\in \{\text{valid}, \text{invalid}\}
+\end{align*}
+\term{Ed25519}: 32-byte public keys, 64-byte signatures, deterministic, fast.
+
+\begin{inproject}
+Every v2 request and every federated-learning message is signed. A hospital
+registers its Ed25519 public key; the server rejects anything whose signature
+does not verify.
+\end{inproject}
+
+\begin{warn}
+\textbf{Small-order points: a real bug the project found.} Some curve points
+have ``small order'': adding them to themselves a few times returns to the
+identity. The all-zero public key is one of them. The project measured that an
+all-zero signature verified against the all-zero key for 477 of 2000 random
+messages (23.9\%). A client could register that key and forge its own
+requests. \file{ed25519\_safe.py} now rejects every known small-order key.
+\end{warn}
+
+\subsection{Key exchange: X25519 (Diffie--Hellman)}
+\term{Diffie--Hellman key exchange} lets two parties agree on a shared secret
+over a public channel:
+\begin{center}
+\begin{tikzpicture}[node distance=0.3cm]
+\node[box,minimum width=4.4cm] (a) {Alice: secret $a$\\ sends $A = aG$};
+\node[box,minimum width=4.4cm,right=4cm of a] (b) {Bob: secret $b$\\ sends $B = bG$};
+\draw[arr] (a.east) -- node[above,lbl] {$A$ (public)} (b.west);
+\draw[arr] ([yshift=-0.3cm]b.west) -- node[below,lbl] {$B$ (public)} ([yshift=-0.3cm]a.east);
+\node[good,below=0.9cm of a] (a2) {$aB = abG$};
+\node[good,below=0.9cm of b] (b2) {$bA = abG$};
+\draw[arr] (a) -- (a2); \draw[arr] (b) -- (b2);
+\node[lbl] at ($(a2)!0.5!(b2)$) {same shared secret;\\ eavesdropper sees only $aG$, $bG$};
+\end{tikzpicture}
+\end{center}
+\term{X25519} is Diffie--Hellman on Curve25519. The raw shared secret is then
+passed through HKDF to make the actual key. \term{ECDH} = Elliptic-Curve Diffie--Hellman.
+
+\begin{inproject}
+In secure aggregation each pair of hospitals $(u,v)$ runs X25519 to get a pair
+secret $s_{uv}$ that the server never learns, even though all messages pass
+through the server.
+\end{inproject}
+
+\subsection{Shamir secret sharing}
+\term{Secret sharing} splits a secret into $n$ \term{shares} so that any $t$
+shares rebuild it but $t-1$ shares reveal \emph{nothing}. This is a
+\term{$(t,n)$ threshold scheme}.
+
+\textbf{Idea.} Two points fix a line; three points fix a parabola; in general
+$t$ points fix a polynomial of degree $t-1$. Hide the secret as the value at $x=0$.
+
+\begin{enumerate}
+  \item Choose random $a_1,\dots,a_{t-1}$ and set
+  \begin{equation}
+  f(x) = S + a_1 x + a_2 x^2 + \dots + a_{t-1}x^{t-1} \pmod{p}
+  \end{equation}
+  where $S$ is the secret and $p$ a large prime.
+  \item Share $i$ is the point $(i, f(i))$ for $i=1,\dots,n$.
+  \item To rebuild, use \term{Lagrange interpolation} at $x=0$ with any $t$ shares:
+  \begin{equation}
+  S = f(0) = \sum_{j=1}^{t} y_j \prod_{\substack{m=1\\m\ne j}}^{t} \frac{x_m}{x_m - x_j} \pmod{p}
+  \end{equation}
+\end{enumerate}
+($\prod$ means ``multiply together'', like $\sum$ means ``add together''.)
+
+\begin{example}
+$t=2$, secret $S=7$, random $a_1=3$: $f(x)=7+3x$. Shares: $(1,10),(2,13),(3,16)$.
+From shares $(1,10)$ and $(3,16)$:
+$S = 10\cdot\frac{3}{3-1} + 16\cdot\frac{1}{1-3} = 15 - 8 = 7$. \checkmark\;
+One share alone, e.g.\ $(1,10)$, fits every possible secret (any line through it), so it reveals nothing.
+\end{example}
+
+\begin{inproject}
+Used twice: (1) secure aggregation shares each hospital's mask seeds so the
+server can recover from dropouts; (2) \file{he\_keyshare.py} splits the AES key
+protecting the homomorphic secret key among hospitals, so no single stolen
+laptop can decrypt (the coordinator holds no share).
+\end{inproject}
+
+\subsection{Certificates, PKI and X.509}
+\begin{itemize}
+  \item \term{Certificate}: a signed document saying ``this public key belongs to \texttt{localhost}''.
+  \item \term{Certificate Authority (CA)}: the party that signs certificates. The project creates its own \term{private CA} (\file{tls\_util.py}).
+  \item \term{X.509}: the standard certificate format. \term{PKI}: the whole system of CAs and certificates.
+  \item \term{Chain of trust}: the client trusts the CA, the CA signed the server's certificate, so the client trusts the server.
+  \item \term{SKI / AKI} (Subject/Authority Key Identifier): extensions that link a
+        certificate to its issuer. Python 3.13 enforces RFC 5280 strictly and rejects
+        certificates without them, a bug the project hit and fixed.
+  \item \term{Hostname verification}: checking the certificate's name matches the server you meant to reach.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\subsection{Homomorphic encryption}
+% ---------------------------------------------------------------------
+\term{Homomorphic encryption} (HE) allows computation directly on ciphertexts.
+Writing $\text{Enc}$ for encryption and $\text{Dec}$ for decryption:
+\begin{equation}
+\text{Dec}\big(\text{Enc}(a) \oplus \text{Enc}(b)\big) = a + b, \qquad
+\text{Dec}\big(\text{Enc}(a) \otimes \text{Enc}(b)\big) = a \times b
+\end{equation}
+where $\oplus,\otimes$ are the special ciphertext operations.
+
+\begin{simple}
+Imagine a locked glove box. You put your materials inside and lock it. A worker
+can put their hands in the gloves and assemble the product, but can never take
+anything out or see clearly. Only you, with the key, open the box and take the
+finished product.
+\end{simple}
+
+\begin{itemize}
+  \item \term{Partially homomorphic}: only addition \emph{or} multiplication (e.g.\ Paillier: addition only).
+  \item \term{Somewhat / leveled homomorphic}: both, but only a limited number of multiplications (the \term{depth}). This project uses leveled CKKS.
+  \item \term{Fully homomorphic encryption (FHE)}: unlimited computation, using bootstrapping (below).
+\end{itemize}
+
+\subsubsection{The encrypted inference flow}
+\begin{center}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+\node[good] (h1) {Hospital\\ 30 measurements};
+\node[good,right=of h1] (h2) {standardise\\ $z=(x-\mu)/\sigma$};
+\node[lock,right=of h2] (h3) {encrypt with\\ public context};
+\node[net,below=1.6cm of h3] (s1) {Server computes\\ $\mathbf{w}\cdot\text{Enc}(\mathbf{z}) + b$\\ (never decrypts)};
+\node[lock,left=1.6cm of s1] (h4) {Hospital decrypts\\ the score};
+\node[good,left=of h4] (h5) {$\sigma(s)$ $\to$\\ diagnosis};
+\draw[arr] (h1)--(h2); \draw[arr] (h2)--(h3);
+\draw[arr] (h3)-- node[right,lbl]{ciphertext\\ over TLS} (s1);
+\draw[arr] (s1)-- node[below,lbl]{encrypted\\ result} (h4);
+\draw[arr] (h4)--(h5);
+\end{tikzpicture}
+\end{center}
+The secret key never leaves the hospital. The server only ever holds public
+material and ciphertexts.
+
+\subsubsection{Lattices and Learning With Errors}
+\label{sec:rlwe}
+\term{Learning With Errors (LWE)}: given many noisy linear equations
+\[
+b_i = \langle \mathbf{a}_i, \mathbf{s}\rangle + e_i \pmod q
+\]
+with public random $\mathbf{a}_i$, secret $\mathbf{s}$ and small random errors
+$e_i$, recover $\mathbf{s}$. Without the errors, ordinary algebra (Gaussian
+elimination) solves it instantly. With the small errors it is believed to be
+infeasible, \emph{even for quantum computers}. ($\langle\cdot,\cdot\rangle$ is
+the dot product.)
+
+\term{Lattice}: a regular grid of points in many dimensions. LWE is equivalent
+to hard problems about finding short vectors in lattices.
+
+\term{Ring-LWE (RLWE)}: the same problem where vectors are replaced by
+polynomials in the ring
+\begin{equation}
+R_q = \mathbb{Z}_q[X]/(X^N + 1)
+\end{equation}
+\begin{itemize}
+  \item $\mathbb{Z}_q$: integers modulo $q$.
+  \item $\mathbb{Z}_q[X]$: polynomials in $X$ whose coefficients are in $\mathbb{Z}_q$.
+  \item $/(X^N+1)$: whenever $X^N$ appears, replace it with $-1$. So every element is a polynomial of degree $<N$, i.e.\ $N$ coefficients.
+  \item $N$ is the \term{ring dimension} / \term{polynomial modulus degree} (8192 or 16384 here), a power of two.
+\end{itemize}
+Polynomials make multiplication fast (via the Number Theoretic Transform, a
+finite-field version of the Fourier transform) and keys compact.
+\term{Post-quantum}: believed secure against quantum computers; RLWE-based schemes are.
+
+\subsubsection{How an RLWE ciphertext looks}
+Simplified: the secret key is a small polynomial $s$. A ciphertext of message
+polynomial $m$ is a pair
+\begin{equation}
+\text{ct} = (c_0, c_1) = (-a\cdot s + m + e,\; a) \pmod q
+\end{equation}
+with $a$ uniformly random and $e$ small noise. Decryption computes
+\begin{equation}
+c_0 + c_1\cdot s = m + e \pmod q
+\end{equation}
+which is the message plus a tiny error. Without $s$, $c_0$ looks uniformly random.
+Two ciphertexts add coefficient-wise, so $\text{ct}_1+\text{ct}_2$ decrypts to $m_1+m_2+(e_1+e_2)$.
+
+\subsubsection{CKKS: homomorphic encryption for real numbers}
+\term{CKKS} (Cheon--Kim--Kim--Song, 2017) is an RLWE scheme for
+\emph{approximate} arithmetic on real numbers, ideal for machine learning.
+Most HE schemes (BFV, BGV) compute exact integers; CKKS accepts a tiny error
+(around $10^{-6}$ here) in exchange for working natively with decimals.
+
+\textbf{Encoding with a scale $\Delta$.} Real numbers are multiplied by a large
+\term{scale} and rounded to integers:
+\begin{equation}
+19.55 \;\xrightarrow{\times\Delta}\; \text{round}(19.55\times 2^{40}) = 21{,}495{,}452{,}323{,}021
+\end{equation}
+The project uses $\Delta = 2^{40}$ (\texttt{GLOBAL\_SCALE}), keeping about 40
+bits of precision for the fractional part.
+
+\textbf{The scale grows under multiplication.} $(x\Delta)(y\Delta) = xy\Delta^2$.
+After one multiply the scale is $2^{80}$; after another it would be $2^{160}$,
+overflowing. So CKKS \term{rescales}: divide the ciphertext by a prime
+$\approx\Delta$, bringing the scale back to $\approx 2^{40}$. Each rescale
+consumes one prime from the modulus.
+
+\subsubsection{Modulus chain, levels and multiplicative depth}
+The ciphertext modulus is a product of primes:
+\begin{equation}
+Q = q_0\cdot q_1 \cdots q_L, \qquad \log_2 Q = \sum_i \log_2 q_i
+\end{equation}
+\begin{itemize}
+  \item \texttt{coeff\_mod\_bit\_sizes} lists the bit sizes of these primes.
+  \item \term{Level}: how many primes remain. Every multiplication + rescale drops one level.
+  \item \term{Multiplicative depth}: the longest chain of multiplications in the computation.
+  \item First prime (60 bits) holds the final result's integer part plus precision; the last
+        60-bit prime is the \term{special prime} used for key switching; the middle
+        40-bit primes are consumed one per multiplication.
+\end{itemize}
+
+\begin{center}
+\begin{tabular}{lccccc}
+\toprule
+Config & $N$ & Primes (bits) & Total bits & Security cap & Slots $N/2$\\
+\midrule
+SHALLOW & 8192 & 60, 40, 40, 60 & 200 & 218 & 4096\\
+DEEP & 16384 & 60, 40, 40, 40, 40, 60 & 280 & 438 & 8192\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Why the security cap exists.} A larger $Q$ with the same $N$ makes the
+noise relatively smaller, which makes LWE \emph{easier} to attack. To keep
+128-bit security, $\log_2 Q$ must stay below a cap set by $N$. More depth
+$\Rightarrow$ more primes $\Rightarrow$ bigger $Q$ $\Rightarrow$ bigger $N$
+$\Rightarrow$ every operation slower and every ciphertext larger.
+
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+Computation & Depth needed & Parameter set\\
+\midrule
+Logistic score $\mathbf{w}\cdot\mathbf{z}+b$ (plaintext weights) & 1 & SHALLOW\\
+Square-activation neural network & 3 & DEEP\\
+Degree-7 polynomial sigmoid on encrypted score & 5 & DEEP\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A polynomial of degree $k$ needs depth about $\lceil\log_2 k\rceil$ if evaluated
+cleverly (computing $s^2$, then $s^4 = (s^2)^2$, \ldots), plus levels for
+multiplying by coefficients. The project measured that 5 primes were enough for
+degree 3 but not 5 or 7 (``scale out of bounds''), so it uses 6.
+
+\subsubsection{Bootstrapping}
+\term{Bootstrapping} refreshes a ciphertext whose levels are used up, by
+homomorphically running the decryption circuit, so computation can continue
+forever. It is very expensive. The project does not need it: its circuits are
+shallow enough to fit in the chain. This is why it is ``leveled'' CKKS.
+
+\subsubsection{SIMD slots and packing}
+CKKS encodes a whole vector of up to $N/2$ numbers into one ciphertext; each
+position is a \term{slot}. Operations act on all slots at once: \term{SIMD}
+(Single Instruction, Multiple Data). Adding two ciphertexts adds all 4096 pairs
+of slots in one operation.
+
+\subsubsection{Keys in CKKS}
+\begin{center}
+\begin{tabular}{p{3.6cm}p{4.1cm}p{6.2cm}}
+\toprule
+Key & Who holds it & What it does\\
+\midrule
+Secret key & Hospital only & Decrypts.\\
+Public key & Server may hold & Encrypts (anyone can encrypt).\\
+Relinearisation keys & Server & After multiplying, the ciphertext has 3 parts instead of 2; these keys shrink it back to 2 (\term{relinearisation}).\\
+Galois (rotation) keys & Server & Let the server rotate/rearrange slots, needed to add up values packed inside one ciphertext. Large: 35.3 MB in the per-patient layout.\\
+\bottomrule
+\end{tabular}
+\end{center}
+The bundle of parameters plus public keys is the \term{context}. The server
+refuses any context that still contains a secret key (\texttt{ctx.is\_private()}).
+
+\subsubsection{Ciphertext size is fixed by the parameters}
+A CKKS ciphertext is 2 polynomials of $N$ coefficients each, each coefficient
+stored modulo every remaining prime. Roughly:
+\begin{equation}
+\text{size} \approx 2 \times N \times \frac{\log_2 Q}{8} \text{ bytes (before serialisation/compression)}
+\end{equation}
+Crucially, \textbf{the size does not depend on how many slots are actually
+used}. One patient or 4096 patients: same bytes. This fact drives the network
+design in Part IV.
+
+\subsubsection{Two data layouts}
+\begin{itemize}
+  \item \term{Per-patient layout} (layout A, \file{client.py}): one ciphertext
+        holds one patient's 30 features. To add up $w_1z_1+\dots+w_{30}z_{30}$
+        \emph{inside} one ciphertext the server must rotate slots, so it needs
+        the Galois (rotation) keys: a one-time 35.3 MB upload. After that each
+        patient costs only 0.33 MB.
+  \item \term{Batched / per-feature layout} (layout B, \file{client\_batch.py}):
+        one ciphertext per feature, holding that feature for all patients
+        (30 ciphertexts). The server multiplies each ciphertext by one weight
+        and adds the 30 ciphertexts together, so no rotation and no Galois keys
+        are needed (context only 1.86 MB). But it always uploads 30 ciphertexts:
+        9.94 MB whether it carries 1 patient or 114.
+\end{itemize}
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+Layout & Upload per request & One-time keys\\
+\midrule
+Per-patient (A) & 0.33 MB $\times$ patients & 35.3 MB (rotation keys)\\
+Batched (B) & 9.94 MB, for 1 patient or 114 & 1.86 MB\\
+\bottomrule
+\end{tabular}
+\end{center}
+On localhost (where bytes are free) batched is about 10$\times$ faster per
+patient. On a real network that can reverse: on a mobile link with the keys
+already cached, per-patient took 1.05 s for one patient against 10.67 s batched.
+
+\subsubsection{Semantic security, IND-CPA and IND-CPA-D}
+\begin{itemize}
+  \item \term{Semantic security / IND-CPA} (indistinguishability under
+        chosen-plaintext attack): even if the attacker chooses two messages and
+        gets the encryption of one, they cannot tell which one better than
+        guessing. Encryption must be \term{randomised}: encrypting the same value twice
+        gives different ciphertexts.
+  \item \term{IND-CPA-D} (Li \& Micciancio, 2021): CKKS decryptions leak information
+        about the noise. If an attacker sees \emph{decrypted results} of ciphertexts
+        they chose, they can recover the secret key. Lesson: never send decrypted CKKS
+        outputs back to an untrusted party; round or add noise first.
+\end{itemize}
+
+\begin{inproject}
+\textbf{TenSEAL} (a Python wrapper around Microsoft \textbf{SEAL}, the C++ HE
+library) implements CKKS here. A TenSEAL detail mattered: serialising the same
+context twice gave different byte counts (1,859,074 vs 1,859,645), so the
+SHA-256 cache never matched. Fix: save the public bytes once and reuse them verbatim.
+\end{inproject}
+
+\subsubsection{Multi-tenant behaviour}
+If hospital B decrypts hospital A's result with B's key, CKKS does not raise an
+error; it returns garbage (about $10^{19}$). Systems must therefore check
+results for plausibility rather than rely on errors.
+
+% ---------------------------------------------------------------------
+\subsection{Split key custody}
+% ---------------------------------------------------------------------
+In homomorphic federated mode all hospitals share one CKKS secret key.
+\file{he\_keyshare.py} protects it:
+\begin{enumerate}
+  \item Generate a random 256-bit data key $K$.
+  \item Encrypt the CKKS secret key with AES-256-GCM under $K$ (the \term{blob}).
+  \item Split $K$ with Shamir into $n$ shares, threshold $t$; give one to each hospital.
+  \item \term{Decryption ceremony}: $t$ hospitals submit shares; $K$ is rebuilt; the
+        blob is opened; decryption happens; everything is erased.
+\end{enumerate}
+\begin{warn}
+This is \textbf{split custody, not true threshold decryption}. During the
+ceremony the full key exists in one process. Real \term{threshold FHE} computes
+partial decryptions so the key is never rebuilt, but TenSEAL lacks that; it
+needs OpenFHE or Lattigo.
+\end{warn}
+
+% =====================================================================
+\section{Part IV --- Computer Networks}
+% =====================================================================
+
+\subsection{Layered model}
+\begin{center}
+\begin{tabular}{llp{7.8cm}}
+\toprule
+Layer & Protocol here & Job\\
+\midrule
+Application & HTTP/1.1, the project's API & Meaning of requests (``infer this ciphertext'')\\
+Security & TLS 1.3 & Encryption and authentication of the channel\\
+Transport & TCP & Reliable, ordered byte stream between two ports\\
+Network & IP (127.0.0.1) & Delivering packets between machines\\
+Link/physical & Wi-Fi, Ethernet, fibre & Moving bits over a medium\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{IP address, port, localhost, socket}
+\begin{itemize}
+  \item \term{IP address}: a machine's network address. \texttt{127.0.0.1} is \term{localhost}: this same computer.
+  \item \term{Port}: a number selecting which program on the machine. The project uses 5001 (inference server), 5005 (federated coordinator), 5006 (demo UI).
+  \item \term{Socket}: one endpoint of a connection (IP + port).
+  \item \term{Client/server}: the client starts requests; the server listens and answers.
+\end{itemize}
+
+\subsection{TCP}
+\term{TCP} (Transmission Control Protocol) gives a reliable, ordered stream.
+Before data flows it runs the \term{three-way handshake}: SYN, SYN-ACK, ACK.
+That costs one round trip. Lost packets are retransmitted.
+
+\subsection{HTTP and REST-style API}
+\term{HTTP} is the request/response protocol of the web.
+\begin{itemize}
+  \item \term{Method}: \texttt{GET} (read), \texttt{POST} (send data), \texttt{PUT} (store).
+  \item \term{URL / route / endpoint}: e.g.\ \texttt{/v2/infer/logistic}.
+  \item \term{Headers}: metadata (\texttt{Content-Type}, \texttt{Content-Length}, \texttt{Connection}).
+  \item \term{Body}: the payload (JSON or the binary frame).
+  \item \term{Status codes}: 200 OK, 400 bad request, 401/403 not authorised, 404 not found,
+        409 conflict (the project uses it for ``context evicted; re-upload''),
+        413 too large, 429 too many requests, 500 server error.
+  \item \term{API}: the set of endpoints a program offers. \term{REST}: a style of API based on URLs and HTTP methods.
+\end{itemize}
+
+\begin{inproject}
+v2 endpoints (\file{server\_v2.py}): \texttt{/v2/ping} (liveness and RTT),
+\texttt{/v2/probe} (bandwidth test), \texttt{/v2/costs}, \texttt{/v2/contexts/<hash>}
+(cache), \texttt{/v2/sessions} (signed registration), \texttt{/v2/infer/<kind>},
+\texttt{/v2/stats}. Federated coordinator (\file{fl\_server.py}): round state,
+\texttt{/fl/status?after=} long polling, \texttt{/fl/he\_aggregate}.
+\end{inproject}
+
+\subsection{Keep-alive (persistent connections)}
+Without \term{keep-alive} every request opens a new TCP connection (and a new
+TLS handshake): several extra round trips each time. With keep-alive
+(\texttt{Connection: keep-alive}) many requests reuse one connection.
+
+\begin{warn}
+The Flask development server always sends \texttt{Connection: close}, so
+keep-alive was impossible. The project moved to production WSGI servers:
+\term{waitress} for plain HTTP and \term{cheroot} for TLS. cheroot on Windows
+polled every 50 ms ($\approx$61 ms per request); lowering its poll interval
+reached 15.4 ms (the Windows timer tick); waitress reached \textbf{0.79 ms}.
+\term{WSGI} is Python's standard interface between web servers and web apps.
+\end{warn}
+
+\subsection{Long polling}
+Clients need to know when a training round moves on. Instead of asking every
+100 ms (\term{polling}), the client asks \texttt{/fl/status?after=N} and the server
+\emph{holds the request open} until something newer than $N$ happens
+(\term{long polling}). Fewer requests, instant updates.
+
+\subsection{TLS 1.3}
+\term{TLS} (Transport Layer Security) is what the ``S'' in HTTPS means. TLS 1.3
+(2018) handshake:
+\begin{center}
+\begin{tikzpicture}[y=0.95cm]
+\node[box,minimum width=2.6cm] at (0,0) {Client};
+\node[box,minimum width=2.6cm] at (12,0) {Server};
+\draw[thick,gray] (0,-0.5)--(0,-4.8); \draw[thick,gray] (12,-0.5)--(12,-4.8);
+\draw[arr] (0,-1.3)-- node[above,lbl]{\textbf{1.} ClientHello: X25519 key share, supported ciphers} (12,-1.3);
+\draw[arr] (12,-2.4)-- node[above,lbl]{\textbf{2.} ServerHello: key share, then encrypted \{Certificate, CertificateVerify, Finished\}} (0,-2.4);
+\draw[arr] (0,-3.5)-- node[above,lbl]{\textbf{3.} \{Finished\}} (12,-3.5);
+\draw[{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]},thick,ForestGreen] (0,-4.6)-- node[above,lbl]{\textbf{4.} application data, encrypted with AES-GCM} (12,-4.6);
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+  \item Only \textbf{one round trip} before encrypted data (TLS 1.2 needed two).
+  \item \term{Forward secrecy}: fresh ephemeral X25519 keys per connection, so
+        stealing the server's long-term key later cannot decrypt old recordings.
+  \item Braces \{\ldots\} = already encrypted.
+\end{itemize}
+The project enforces TLS 1.3 only and verifies certificates against its private CA.
+
+\begin{simple}
+TLS and CKKS protect different things. TLS protects data \emph{in transit}: a
+wiretapper sees nothing, but the server decrypts TLS and sees everything. CKKS
+protects data \emph{in use}: even the server that receives it never sees the
+record. The project uses both.
+\end{simple}
+
+\subsection{Latency, RTT, bandwidth, throughput}
+\begin{itemize}
+  \item \term{Latency}: delay. \term{RTT} (round-trip time): time for a tiny message to go and come back. Measured with \texttt{/v2/ping}.
+  \item \term{Bandwidth}: the link's capacity (bits per second).
+  \item \term{Throughput}: the rate actually achieved. Measured by \texttt{/v2/probe} by timing a known number of bytes.
+  \item \term{Propagation delay}: distance divided by signal speed (a geostationary satellite adds $\approx$600 ms RTT).
+  \item \term{Transmission delay}: $\text{bytes}\times 8 / \text{bandwidth}$.
+\end{itemize}
+
+\begin{equation}
+T_{\text{transfer}} \approx \underbrace{k\cdot \text{RTT}}_{\text{round trips}} \;+\; \underbrace{\frac{8\times\text{bytes}}{\text{bandwidth}}}_{\text{pushing the bits}} \;+\; T_{\text{compute}}
+\end{equation}
+
+\begin{simple}
+Two different things slow you down. RTT is like the fixed time to walk to the
+post office and back, no matter how small the letter. Bandwidth is how fast the
+clerk can process a big parcel. A satellite link has a long walk; a slow mobile
+link has a slow clerk. Different protocols suffer from different ones.
+\end{simple}
+
+\subsection{The network-aware layout cost model}
+For $n$ patients, the client predicts the time for each layout:
+\begin{align}
+T_A(n) &= \text{RTT}\cdot r_A + \frac{8\,(C_A^{\text{ctx}}\cdot[\text{not cached}] + n\cdot c)}{\text{bandwidth}} + n\cdot t_A\\
+T_B(n) &= \text{RTT}\cdot r_B + \frac{8\,(C_B^{\text{ctx}}\cdot[\text{not cached}] + 30\cdot c)}{\text{bandwidth}} + t_B(n)
+\end{align}
+\begin{itemize}
+  \item $c$: bytes per ciphertext (fixed by parameters).
+  \item $C^{\text{ctx}}$: bytes of the public context (35.3 MB for layout A because of the Galois keys; 1.86 MB for layout B).
+  \item $[\text{not cached}]$: 1 if the server does not already hold this context (checked by hash), else 0.
+  \item $r$: number of round trips; $t$: measured compute times.
+\end{itemize}
+The client measures RTT and bandwidth, evaluates both, and chooses the smaller:
+\begin{equation}
+\text{layout} = \arg\min\{T_A(n),\,T_B(n)\}
+\end{equation}
+($\arg\min$ = ``the option that gives the minimum''.) The \term{crossover point}
+is the $n$ where $T_A(n)=T_B(n)$: measured at 11, 20 or 25 patients depending on
+the link (with warm caches), and 1 patient when caches are cold.
+
+\begin{inproject}
+Measured over 18 scenarios: correct choice 18/18, median prediction error 1.7\%,
+matching the best possible (\term{oracle}) choice, while always using one fixed
+layout was 1.25$\times$ and 2.78$\times$ slower. Same command, same link: with
+no cache it picks batched ($\approx$12.6 s); after caching the other context it
+picks per-patient ($\approx$2.5 s).
+\end{inproject}
+
+\subsection{Network emulation}
+Real WAN links were emulated on one laptop by \file{netem\_proxy.py}, a proxy
+between client and server that adds:
+\begin{itemize}
+  \item \term{Delay}: holds each chunk for half the RTT in each direction.
+  \item \term{Token bucket} bandwidth limit: a bucket fills with ``tokens'' at the
+        link rate; sending a byte spends a token; when empty, the sender waits.
+        This is how routers shape traffic.
+\end{itemize}
+Profiles include LAN, broadband, mobile (4G), 1 Mbit, and satellite.
+
+\subsection{Caching and LRU eviction}
+A \term{cache} stores results to avoid re-sending or re-computing. The server's
+context cache holds at most 32 contexts (\texttt{MAX\_CONTEXTS}). When full it
+evicts the \term{least recently used} (LRU) one, implemented with Python's
+\texttt{OrderedDict}. A client whose context was evicted gets 409 and simply
+re-uploads. (A hard cap without eviction once locked out the project's own
+benchmark: a self-inflicted denial of service.)
+
+\subsection{Sessions, sequence numbers and replay protection}
+\begin{itemize}
+  \item \term{Session}: a registered client identity (Ed25519 public key + context hash).
+  \item Every request carries a \term{sequence number} and \term{timestamp} and is signed.
+  \item \term{Replay attack}: an attacker records a valid request and re-sends it. The server
+        rejects any sequence number it has already seen and any stale timestamp.
+\end{itemize}
+\begin{warn}
+The first multi-tenant version identified clients by a plain ``client ID''
+label, which anyone could type. That is \emph{identification}, not
+\emph{authentication}. v2 fixed it with signed sessions.
+\end{warn}
+
+\subsection{Wiretap: showing the traffic}
+\file{wiretap.py} sits between client and server like a network tap and saves
+every byte in both directions, twice: once for an ordinary JSON app, once for
+this project. It then searches the capture for each of the patient's 30 values.
+\begin{itemize}
+  \item Found: 30/30 unencrypted, 0/30 encrypted.
+  \item \term{Control / decoy}: also searches for 30 values that were never sent (0/30), proving
+        the search itself is not broken. Short needles caused false matches
+        (``21 of 30''), fixed by requiring at least 5 characters (\texttt{MIN\_NEEDLE}).
+\end{itemize}
+
+% =====================================================================
+\section{Part V --- Federated Learning and Privacy}
+% =====================================================================
+
+\subsection{Federated learning}
+\term{Federated learning} (FL) trains one model across many data owners
+without moving the data. Data stays at each hospital; only model updates travel.
+
+\begin{center}
+\begin{tikzpicture}
+\node[net,minimum width=5cm] (s) at (0,0) {Coordinator (server)\\ holds global model $\mathbf{w}^t$};
+\node[good,minimum width=2.6cm] (h1) at (-5,-3) {Hospital 1\\ local data};
+\node[good,minimum width=2.6cm] (h2) at (0,-3) {Hospital 2\\ local data};
+\node[lbl] at (2.6,-3) {\Large$\cdots$};
+\node[good,minimum width=2.6cm] (h3) at (5,-3) {Hospital 5\\ local data};
+\foreach \h/\sx in {h1/-1.6,h2/0,h3/1.6} {
+  \draw[arr] ([xshift=\sx cm-0.15cm]s.south) -- ([xshift=-0.25cm]\h.north);
+  \draw[arr,orange!80!black] ([xshift=0.25cm]\h.north) -- ([xshift=\sx cm+0.15cm]s.south);
+}
+\node[lbl,below=0.3cm of h2] {black arrows: send global model $\mathbf{w}^t$ \qquad orange arrows: send protected update};
+\end{tikzpicture}
+\end{center}
+
+\subsection{Rounds and FedAvg}
+One \term{round}:
+\begin{enumerate}
+  \item The coordinator sends the current global model $\mathbf{w}^t$.
+  \item Each hospital $k$ trains locally for a few epochs, getting $\mathbf{w}_k^{t+1}$.
+  \item Hospitals send updates; the coordinator combines them.
+\end{enumerate}
+\term{FedAvg} (Federated Averaging, McMahan et al.\ 2017) combines by a
+weighted average:
+\begin{equation}
+\mathbf{w}^{t+1} = \sum_{k=1}^{K} \frac{n_k}{n}\,\mathbf{w}_k^{t+1}, \qquad n = \sum_k n_k
+\end{equation}
+where $n_k$ is hospital $k$'s number of patients. Bigger hospitals count more.
+
+\term{Delta updates}: instead of the full model, send the change
+$\Delta_k = \mathbf{w}_k^{t+1} - \mathbf{w}^t$, and set
+$\mathbf{w}^{t+1} = \mathbf{w}^t + \frac{1}{K}\sum_k \Delta_k$. The project
+supports both (\texttt{--updates weighted|delta}); deltas are needed for clipping and DP.
+
+\begin{warn}
+\textbf{The views bug.} \texttt{unflatten} returned numpy \term{views} (windows onto
+the same memory) instead of \term{copies}. Local training changed the ``before''
+weights too, so every $\Delta_k$ was exactly zero. Training appeared to run, the
+model never moved (38.6\%, untrained accuracy), and nothing raised an error.
+Fixed with copies plus a regression test.
+\end{warn}
+
+\subsection{Round state machine and dropouts}
+The coordinator (\file{fl\_server.py}) is a \term{state machine}: each round passes
+through phases (advertise keys $\to$ share keys $\to$ collect masked inputs
+$\to$ unmask $\to$ done). Each phase has a \term{deadline}; hospitals that miss it are
+treated as \term{dropouts}. The benchmark deliberately crashes hospitals at three
+different phases (\texttt{crash\_plan}), and training still completes.
+
+\subsection{Why plain federated learning is not private}
+\file{fl\_leakage\_demo.py} shows that an update leaks data. For logistic
+regression on a single patient, the gradient is $(p-y)\,\mathbf{z}$: the
+patient's feature vector times one number. Dividing by the bias gradient
+$(p-y)$ recovers $\mathbf{z}$ exactly, to 15 decimal places. This is
+\term{gradient inversion}. So updates must be hidden too.
+
+\subsection{Three privacy modes}
+\begin{center}
+\begin{tabular}{p{2.1cm}p{5.0cm}p{3.0cm}p{3.6cm}}
+\toprule
+Mode & What the server sees & Bytes per hospital per round & Weak on\\
+\midrule
+\texttt{plain} & Every individual update & small & privacy\\
+\texttt{secagg} & Only the sum of updates & $\approx$7 KB & high-RTT links (4 round trips)\\
+\texttt{he} & Only an encrypted sum & $\approx$332 KB & low-bandwidth links\\
+\bottomrule
+\end{tabular}
+\end{center}
+All three reach 97.37\%. On satellite secure aggregation takes 2.46 s; on a
+1 Mbit link homomorphic aggregation takes 4.12 s, 16$\times$ slower than secagg.
+\textbf{Which crypto is ``faster'' depends on the network.}
+
+\subsection{Secure aggregation (Bonawitz et al., 2017)}
+\term{Secure aggregation} lets the server learn $\sum_u \mathbf{x}_u$ but no
+individual $\mathbf{x}_u$.
+
+\textbf{Step 1: fixed point.} Updates are real numbers; masking needs integers mod $2^{64}$:
+\begin{equation}
+\tilde{x} = \text{round}(x\cdot 2^{32}) \bmod 2^{64}
+\end{equation}
+(\texttt{FRAC\_BITS = 32}). Negative numbers wrap around and come back correctly
+when converted to signed 64-bit integers.
+
+\textbf{Step 2: pairwise masks.} Every pair of hospitals $u,v$ agrees on a secret
+$s_{uv}$ via X25519. Hospital $u$ also picks a private random seed $b_u$
+(\term{self-mask}). It sends:
+\begin{equation}
+\mathbf{y}_u = \tilde{\mathbf{x}}_u + \text{PRG}(b_u) + \sum_{v>u}\text{PRG}(s_{uv}) - \sum_{v<u}\text{PRG}(s_{uv}) \pmod{2^{64}}
+\end{equation}
+
+\textbf{Step 3: masks cancel.} For each pair, $u$ adds $\text{PRG}(s_{uv})$ and $v$
+subtracts the same stream. Summing over everyone:
+\begin{equation}
+\sum_u \mathbf{y}_u = \sum_u \tilde{\mathbf{x}}_u + \sum_u \text{PRG}(b_u) \pmod{2^{64}}
+\end{equation}
+\textbf{Step 4: unmask.} Each surviving hospital's $b_u$ was Shamir-shared among
+the others; the server gathers $t$ shares, rebuilds each $b_u$, and subtracts
+$\text{PRG}(b_u)$.
+
+\begin{example}
+Three hospitals, one number each, modulus 100 for readability.
+$x_1=5,x_2=7,x_3=9$. Pair masks: $m_{12}=40,m_{13}=13,m_{23}=71$ (ignore self-masks).
+\[
+y_1 = 5+40+13 = 58,\quad y_2 = 7-40+71 = 38,\quad y_3 = 9-13-71 = -75 \equiv 25.
+\]
+Server sees 58, 38, 25 (meaningless alone). Sum: $58+38+25 = 121 \equiv 21 = 5+7+9$. \checkmark
+\end{example}
+
+\textbf{Dropouts.} If hospital $v$ drops after sending masked input keys but
+before its $\mathbf{y}_v$, the others' pair masks with $v$ no longer cancel.
+The survivors provide shares of $v$'s key so the server recomputes and removes
+those pair masks. The \term{self-mask} $b_u$ is why this is safe: the server
+never gets both $b_u$ \emph{and} $u$'s pair keys for the same hospital, so it
+cannot unmask a slow-but-alive hospital individually.
+
+\begin{warn}
+Implemented version assumes the coordinator follows the protocol. Bonawitz's
+actively secure version adds a consistency-check round and signatures on
+survivor lists; that round was not implemented.
+\end{warn}
+
+\subsection{Homomorphic aggregation}
+In \texttt{he} mode each hospital encrypts its update with the shared CKKS
+public key; the server adds ciphertexts ($\oplus$) and returns one encrypted
+sum; only key holders (via the split-custody ceremony) can decrypt. One
+ciphertext $\approx$332 KB regardless of the 129 parameters inside.
+
+\subsection{Differential privacy}
+Secure aggregation hides individual updates but the \emph{aggregate} (and the
+final model) can still leak individuals. \term{Differential privacy} (DP) puts a
+mathematical limit on that.
+
+\textbf{Definition.} A randomised algorithm $M$ is $(\varepsilon,\delta)$-DP if for
+any two datasets $D, D'$ differing in one person, and any set of outputs $S$:
+\begin{equation}
+\Pr[M(D)\in S] \;\le\; e^{\varepsilon}\,\Pr[M(D')\in S] + \delta
+\end{equation}
+\begin{itemize}
+  \item $\varepsilon$ (epsilon, the \term{privacy budget}): smaller = more private. $e^{\varepsilon}$ with $\varepsilon=1$ is $\approx 2.7$.
+  \item $\delta$: a tiny probability the guarantee may fail (e.g.\ $10^{-5}$).
+\end{itemize}
+\begin{simple}
+Whether your record is in the data or not, the output looks almost the same.
+So nobody can confidently tell from the output that you were there.
+\end{simple}
+
+\textbf{Step 1: clipping (bound sensitivity).} \term{Sensitivity} is how much one
+participant can change the result. Clip each update to L2 norm at most $C$:
+\begin{equation}
+\Delta \leftarrow \Delta\cdot \min\!\left(1, \frac{C}{\|\Delta\|_2}\right)
+\end{equation}
+Short updates are unchanged; long ones are shrunk to length $C$.
+
+\textbf{Step 2: Gaussian noise.} Add noise from the \term{Gaussian (normal)
+distribution} $\mathcal{N}(0,\sigma^2)$ (bell curve, mean 0, standard deviation
+$\sigma$), with $\sigma = z\cdot C$ where $z$ is the \term{noise multiplier}.
+
+\textbf{Distributed noise.} With secure aggregation nobody trusted can add the
+noise after summing. So each of $m$ hospitals adds its own share with standard
+deviation $\sigma/\sqrt{m}$. Variances add, so the sum has
+\begin{equation}
+\text{Var} = m\cdot\left(\frac{\sigma}{\sqrt m}\right)^2 = \sigma^2 .
+\end{equation}
+\begin{inproject}
+\file{dp.py}: \texttt{clip}, \texttt{noise\_share} (standard deviation $\sigma/\sqrt m$).
+\end{inproject}
+
+\textbf{Step 3: accounting across rounds (composition).} Every round spends
+privacy. \term{Rényi Differential Privacy} (RDP) tracks the total tightly. For
+the Gaussian mechanism over $T$ rounds the project uses the bound
+\begin{equation}
+\varepsilon = a + 2\sqrt{a\,b}, \qquad a = \frac{T}{2z^2}, \qquad b = \ln\frac{1}{\delta}
+\end{equation}
+More rounds ($T\uparrow$) or less noise ($z\downarrow$) $\Rightarrow$ larger $\varepsilon$ (less private).
+
+\begin{example}
+$T=20$ rounds, $z=2$, $\delta=10^{-5}$: $a = 20/(2\cdot4) = 2.5$, $b=\ln(10^5)\approx 11.51$,
+$\varepsilon = 2.5 + 2\sqrt{2.5\times11.51} \approx 2.5 + 10.73 = 13.2$.
+\end{example}
+
+\textbf{Why DP is expensive with few hospitals.} Noise is sized to one
+hospital's maximum influence ($C$), so it is fixed. The signal is the average
+of $m$ updates. The ratio improves as $m$ grows:
+\begin{equation}
+\text{signal-to-noise} \propto \frac{m\cdot\text{typical update}}{\sigma} .
+\end{equation}
+Measured: same budget gives 56\% with 5 hospitals and 91\% with 100.
+DP drops the aggregate attack from 60\% to chance (13--18\%).
+
+\chart{fl-dp-results.png}{0.95}{Differential privacy: attack success, accuracy
+cost, and how the cost shrinks as the federation grows.}
+
+\subsection{Model poisoning}
+A malicious hospital can send harmful updates (\term{poisoning}):
+\begin{itemize}
+  \item \term{Label flip}: train on deliberately wrong labels. Measured 96.5\% $\to$ 36.8\%.
+  \item \term{Scaling / boosting}: multiply the update by a large factor to dominate the average.
+  \item \term{Noise}: send random garbage.
+\end{itemize}
+\textbf{Defence: norm clipping} (the same clip as DP) limits any one update's
+influence: label flip is held at 86.0\%, and boosting 1000$\times$ gives the
+attacker nothing more.
+\begin{warn}
+With secure aggregation the server cannot see updates, so clipping is applied by
+each hospital to itself. A malicious hospital can skip it. Enforcing it needs a
+\term{zero-knowledge proof} (proving the update is short without revealing it).
+\end{warn}
+
+\subsection{Membership inference}
+A \term{membership-inference attack} (MIA) asks: ``was this patient in the
+training set?'' It uses the fact that models are often more confident on data
+they trained on.
+
+\term{ROC curve}: plots true-positive rate against false-positive rate for every
+threshold. \term{AUC} (area under the ROC curve): 1.0 = perfect attack, 0.5 =
+coin flip. AUC equals the probability that a random member gets a higher attack
+score than a random non-member, which is computed with the
+\term{Mann--Whitney U} statistic:
+\begin{equation}
+\text{AUC} = \frac{U}{n_{\text{in}}\cdot n_{\text{out}}}
+\end{equation}
+where $U$ counts (member, non-member) pairs ordered correctly.
+
+\begin{inproject}
+\file{membership\_inference.py} measured AUC 0.495--0.534: essentially no
+signal. Reported honestly as a \textbf{negative result}: this small, heavily
+regularised model does not memorise enough to leak membership this way.
+\end{inproject}
+
+% =====================================================================
+\section{Part VI --- System Architecture and Implementation}
+% =====================================================================
+
+\subsection{Overall architecture}
+\begin{center}
+\begin{tikzpicture}
+\node[good,minimum width=3.6cm] (hc) at (0,0) {Hospital client\\ \file{he\_client\_v2.py}\\ \file{adaptive\_client.py}};
+\node[net,minimum width=3.4cm] (px) at (5.6,0) {optional middlebox\\ \file{netem\_proxy.py}\\ or \file{wiretap.py}};
+\node[lock,minimum width=3.6cm] (sv) at (11.2,0) {Inference server\\ \file{server.py}, \file{server\_v2.py}\\ port 5001};
+\draw[{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]},thick] (hc)-- node[below,lbl]{HTTP(S)\\ \texttt{HEW1} frames} (px);
+\draw[{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]},thick] (px)-- node[below,lbl]{signed\\ requests} (sv);
+\node[box,minimum width=3.6cm] (ui) at (11.2,-2.4) {Demo UI \file{demo\_ui.py}\\ port 5006};
+\draw[arr] (ui)-- node[right,lbl]{calls} (sv);
+\node[good,minimum width=3.6cm] (f) at (0,-4.6) {5 hospitals\\ \file{fl\_client.py}};
+\node[lock,minimum width=3.6cm] (fs) at (11.2,-4.6) {FL coordinator\\ \file{fl\_server.py}\\ port 5005};
+\draw[{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]},thick] (f)-- node[above,lbl]{TLS 1.3, signed messages,}node[below,lbl]{masked (secagg) or encrypted (HE) updates} (fs);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Technology stack}
+\begin{center}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{4.4cm}X}
+\toprule
+Technology & Role\\
+\midrule
+Python 3 & The language of the whole project.\\
+NumPy & Vectors, matrices, fast numeric arrays.\\
+scikit-learn & Dataset, logistic regression, scaling, metrics.\\
+TenSEAL / Microsoft SEAL & CKKS homomorphic encryption.\\
+\texttt{cryptography} library & AES-GCM, Ed25519, X25519, HKDF, X.509 certificates.\\
+Flask & Web framework defining the HTTP endpoints.\\
+waitress, cheroot & Production WSGI servers (keep-alive, TLS).\\
+\texttt{ssl} module & TLS 1.3 contexts and certificate verification.\\
+\texttt{requests} / \texttt{http.client} & HTTP clients.\\
+Matplotlib & Result charts.\\
+pytest & 113 automated tests.\\
+Windows batch files & \file{setup.bat}, \file{demo.bat}, \file{run.bat}, \file{stop.bat}.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{File map}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{5.2cm}X}
+\toprule
+File & Purpose\\
+\midrule
+\file{train\_model.py}, \file{train\_nn.py} & Train logistic regression (normal and HE-friendly) and the square-activation network.\\
+\file{he\_params.py} & The SHALLOW and DEEP CKKS parameter sets.\\
+\file{he\_sigmoid.py} & Chebyshev polynomial sigmoid fitting and error checks.\\
+\file{nn\_model.py} & Network forward pass, flatten/unflatten.\\
+\file{server.py}, \file{client*.py} & Original encrypted inference service and clients.\\
+\file{wire.py} & Binary \texttt{HEW1} frame, bounds checks, signing digest.\\
+\file{server\_v2.py}, \file{he\_client\_v2.py} & Sessions, signatures, context cache, replay protection.\\
+\file{adaptive\_client.py}, \file{network\_benchmark.py} & Measure link, predict, choose layout; evaluate the model.\\
+\file{netem\_proxy.py}, \file{wsgi\_serve.py} & Network emulation; keep-alive WSGI serving.\\
+\file{fl\_server.py}, \file{fl\_client.py}, \file{fl\_common.py} & Federated coordinator and hospitals.\\
+\file{secagg.py} & Secure aggregation (masks, Shamir, fixed point).\\
+\file{dp.py}, \file{fl\_dp\_benchmark.py} & Differential privacy and its evaluation.\\
+\file{he\_keyshare.py} & Split custody of the CKKS secret key.\\
+\file{ed25519\_safe.py}, \file{tls\_util.py} & Small-order key rejection; private CA and certificates.\\
+\file{attacker\_demo.py}, \file{wiretap.py} & Evidence the data is unreadable.\\
+\file{fl\_leakage\_demo.py}, \file{poisoning\_demo.py}, \file{membership\_inference.py} & Attacks on federated learning.\\
+\file{demo\_ui.py} & Browser demonstration in a document-style layout.\\
+\file{tests/} & 113 tests across pipeline, network, FL, privacy, attacks.\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Software-engineering terms}
+\begin{itemize}
+  \item \term{Virtual environment} (\texttt{.venv}): a private copy of Python and
+        libraries for this project. Plain \texttt{python} uses the system copy,
+        which lacks TenSEAL: hence ``No module named tenseal''. Use \file{run.bat}.
+  \item \term{Unit test / regression test}: code that checks code; a regression test
+        pins a fixed bug so it cannot return.
+  \item \term{Benchmark}: a repeatable measurement of speed or accuracy.
+  \item \term{Warm-up}: runs discarded before timing, so one-time costs do not distort results.
+  \item \term{Serialisation}: turning an in-memory object into bytes (and back: deserialisation).
+  \item \term{Thread}: one line of execution; servers handle many requests with a thread pool.
+  \item \term{Buffering / flush}: output is collected before writing; \texttt{flush=True} forces it out.
+\end{itemize}
+
+% =====================================================================
+\section{Part VII --- Measured Results}
+% =====================================================================
+
+\subsection{Encrypted inference}
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+Model & Accuracy & Agreement with plaintext\\
+\midrule
+Logistic regression, plaintext & 98.25\% & ---\\
+Logistic score, encrypted (SHALLOW) & 98.25\% & 100\%\\
+HE-friendly model + polynomial sigmoid (DEEP) & 95.61\% & 100\%\\
+Neural network, encrypted (DEEP) & same as plaintext & 100\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+Encrypted inference takes tens of milliseconds instead of microseconds; CKKS
+error is about $10^{-6}$.
+
+\chart{benchmark-results.png}{0.9}{Encrypted inference: time and size costs.}
+\chart{advanced-results.png}{0.9}{Advanced paths: polynomial sigmoid and the neural network.}
+
+\subsection{Network}
+\chart{network-results.png}{0.95}{Per-patient vs batched layout across link
+profiles, and the adaptive choice.}
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Metric & Value\\
+\midrule
+Ciphertext size & $\approx$331 KB\\
+Batched layout, 1 patient & 9.94 MB\\
+Crossover (warm cache) & 11 / 20 / 25 patients by link\\
+Crossover (cold cache) & 1 patient\\
+Adaptive choice correct & 18 / 18\\
+Median cost-model error & 1.7\% (was 14.4\% before fixes)\\
+Fixed-layout slowdown vs adaptive & 1.25$\times$ and 2.78$\times$\\
+Latency per request, cheroot / waitress & 15.4 ms / 0.79 ms\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Federated learning}
+\chart{fl-results.png}{0.95}{Accuracy of the three privacy modes, bytes on the
+wire, and time across networks.}
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Setting & Accuracy\\
+\midrule
+Centralised (all data pooled, not private) & 98.25\%\\
+Federated, plain / secagg / he & 97.37\%\\
+Federated over 8 seeds & 97.26\% $\pm$ 0.81\\
+Hospitals alone & 63\% -- 87\%\\
+Federated beats weakest hospital & 8 / 8 seeds, by 22 points on average\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Privacy and attacks}
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Experiment & Result\\
+\midrule
+Gradient inversion of one patient's update & exact (15 decimal places)\\
+Aggregate attack, no DP / with DP & 60\% / 13--18\%\\
+DP accuracy, 5 / 100 hospitals & 56\% / 91\%\\
+Label-flip poisoning, none / clipped & 36.8\% / 86.0\%\\
+Membership inference AUC & 0.495--0.534 (no signal)\\
+Wiretap values found, plain / encrypted / decoy & 30 / 0 / 0 of 30\\
+Entropy, plain / encrypted & 5.06 / 7.97 bits per byte\\
+Small-order Ed25519 forgery (before fix) & 477 / 2000 = 23.9\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =====================================================================
+\section{Live Demonstration Results}
+\label{sec:demo}
+% =====================================================================
+The browser demonstration (started with \file{demo.bat}, opened at
+\texttt{http://127.0.0.1:5006}) runs the real system while the audience
+watches. The numbers below were recorded from it.
+
+\subsection{Whole test set in one encrypted request}
+\label{sec:demo-batch}
+All 114 test patients are standardised, packed into 30 CKKS ciphertexts (one per
+measurement, one slot per patient), sent in a single request, evaluated by the
+server, and decrypted at the hospital.
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+Quantity & Value & Notes\\
+\midrule
+Patients diagnosed & 114 & the complete test set\\
+Accuracy, encrypted & 98.25\% & server saw only ciphertext\\
+Accuracy, same model unencrypted & 98.25\% & reference\\
+Predictions agreeing & 100\% & patient by patient\\
+Largest numerical deviation & $7.1\times10^{-6}$ & CKKS approximation error\\
+Ciphertexts in the request & 30 & one per measurement\\
+Request size & 9.94 MB & same for 1 patient or 114\\
+Encrypt / compute / decrypt & 700 / 199 / 6 ms & $\approx$8 ms per patient\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Confusion matrix} (malignant counted as ``positive''):
+\begin{center}
+\begin{tabular}{l|cc}
+ & predicted malignant & predicted benign\\ \hline
+recorded malignant (42) & TP = 41 & FN = 1\\
+recorded benign (72) & FP = 1 & TN = 71\\
+\end{tabular}
+\end{center}
+\[
+\text{Accuracy} = \frac{41+71}{114} = 98.25\%,\quad
+\text{Precision} = \frac{41}{42} = 97.6\%,\quad
+\text{Recall} = \frac{41}{42} = 97.6\%.
+\]
+The two mistakes are identical with and without encryption: they are
+mistakes of the model, not of the cryptography.
+
+\subsection{Live federated training}
+\label{sec:demo-fl}
+Five hospitals run as separate threads, each with its own Ed25519 identity,
+connecting to the coordinator over TLS~1.3 through its own emulated network link.
+
+\begin{center}
+\begin{tabular}{lrrlr}
+\toprule
+Hospital & Patients & Benign & Network link & Accuracy alone\\
+\midrule
+1 & 116 & 47\% & fibre (4 ms, 200 Mbit/s) & 93.9\%\\
+2 & 83 & 87\% & fibre (4 ms, 200 Mbit/s) & 95.6\%\\
+3 & 7 & 100\% & broadband (30 ms, 40 Mbit/s) & \textcolor{BrickRed}{63.2\%}\\
+4 & 59 & 3\% & broadband (30 ms, 40 Mbit/s) & 64.0\%\\
+5 & 190 & 78\% & mobile (80 ms, 8 Mbit/s) & 98.2\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Accuracy of the shared model after each round} (secure aggregation, 10 rounds):
+\begin{center}
+\begin{tikzpicture}[x=1.2cm,y=1cm]
+\draw[->] (0.6,0)--(10.6,0) node[right,font=\small] {round};
+\draw[->] (0.6,0)--(0.6,6.0) node[above,font=\small] {test accuracy};
+\draw[gray!25] (0.6,0.000)--(10.3,0.000); \node[left,font=\scriptsize] at (0.6,0.000) {60\%};
+\draw[gray!25] (0.6,1.400)--(10.3,1.400); \node[left,font=\scriptsize] at (0.6,1.400) {70\%};
+\draw[gray!25] (0.6,2.800)--(10.3,2.800); \node[left,font=\scriptsize] at (0.6,2.800) {80\%};
+\draw[gray!25] (0.6,4.200)--(10.3,4.200); \node[left,font=\scriptsize] at (0.6,4.200) {90\%};
+\draw[gray!25] (0.6,5.600)--(10.3,5.600); \node[left,font=\scriptsize] at (0.6,5.600) {100\%};
+\node[below,font=\scriptsize] at (1,0) {1};
+\node[below,font=\scriptsize] at (2,0) {2};
+\node[below,font=\scriptsize] at (3,0) {3};
+\node[below,font=\scriptsize] at (4,0) {4};
+\node[below,font=\scriptsize] at (5,0) {5};
+\node[below,font=\scriptsize] at (6,0) {6};
+\node[below,font=\scriptsize] at (7,0) {7};
+\node[below,font=\scriptsize] at (8,0) {8};
+\node[below,font=\scriptsize] at (9,0) {9};
+\node[below,font=\scriptsize] at (10,0) {10};
+\draw[dashed] (0.6,5.355)--(10.3,5.355);
+\node[above left,font=\scriptsize] at (10.3,5.355) {all data pooled centrally: 98.25\%};
+\draw[dotted,BrickRed,very thick] (0.6,0.448)--(10.3,0.448);
+\node[above left,font=\scriptsize,text=BrickRed] at (10.3,0.448) {weakest hospital alone: 63.2\%};
+\draw[thick,NavyBlue] (1,2.285)--(2,4.985)--(3,5.232)--(4,5.232)--(5,5.232)--(6,5.232)--(7,5.232)--(8,5.232)--(9,5.232)--(10,5.232);
+\fill[NavyBlue] (1,2.285) circle (1.8pt);
+\fill[NavyBlue] (2,4.985) circle (1.8pt);
+\fill[NavyBlue] (3,5.232) circle (1.8pt);
+\fill[NavyBlue] (4,5.232) circle (1.8pt);
+\fill[NavyBlue] (5,5.232) circle (1.8pt);
+\fill[NavyBlue] (6,5.232) circle (1.8pt);
+\fill[NavyBlue] (7,5.232) circle (1.8pt);
+\fill[NavyBlue] (8,5.232) circle (1.8pt);
+\fill[NavyBlue] (9,5.232) circle (1.8pt);
+\fill[NavyBlue] (10,5.232) circle (1.8pt);
+\node[below,font=\scriptsize,text=NavyBlue] at (1,2.285) {76.3\%};
+\node[below,font=\scriptsize,text=NavyBlue] at (10,5.232) {federated: 97.37\%};
+\end{tikzpicture}
+\end{center}
+
+\subsubsection{What the coordinator actually receives}
+In round 10, hospital 1 (116 patients) computed its update: 130 numbers, the 129
+model parameters multiplied by its patient count, plus the count itself. The
+first six values, and what the coordinator received in their place:
+
+\begin{center}
+\small
+\begin{tabular}{rr|r}
+\toprule
+ & Computed inside hospital 1 & Received by coordinator (secure aggregation)\\
+\midrule
+1 & $-6.582359$ & 10\,696\,949\,367\,247\,050\,402\\
+2 & $-0.139006$ & 4\,469\,991\,311\,054\,374\,562\\
+3 & $0.111102$ & 7\,552\,826\,297\,841\,669\,180\\
+4 & $6.546089$ & 12\,231\,846\,461\,316\,798\,992\\
+5 & $-16.508797$ & 5\,638\,864\,330\,635\,880\,444\\
+6 & $-0.216770$ & 11\,007\,735\,100\,419\,783\,809\\
+\bottomrule
+\end{tabular}
+\end{center}
+The received numbers are the fixed-point update plus pairwise masks, modulo
+$2^{64}$: they look like uniformly random 64-bit integers. When all five
+hospitals' vectors are added, the masks cancel (Section on secure aggregation),
+and the coordinator obtains only the sum.
+
+\begin{center}
+\small
+\begin{tabular}{lccc}
+\toprule
+ & plain & secure agg. & homomorphic\\
+\midrule
+What arrives & the update & random integers & ciphertext\\
+Values readable (of 129) & 129 & 0 & 0\\
+Hospital 1's submission & 2.7 KB & 1.4 KB & 331 KB\\
+Entropy (bits/byte) & 3.78 & 6.00$^{*}$ & 7.97\\
+Upload per hospital per round & 3.4 KB & 6.9 KB & 332 KB\\
+Model vs.\ true average & $2\times10^{-16}$ & $1\times10^{-12}$ & $4\times10^{-11}$\\
+Accuracy after training & 97.37\% & 97.37\% & 97.37\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+{\footnotesize $^{*}$ The masked integers are random, but they travel as base64 text inside JSON, and base64 uses only 64 symbols: $\log_2 64 = 6$ bits per byte is its maximum.}
+
+The last row but one is the key evidence: in secure aggregation the coordinator
+never saw any update, yet the model it produced equals the true weighted average
+to $10^{-12}$ (the fixed-point rounding limit). The masks really do cancel.
+
+\subsection{How to run the demonstration}
+\begin{enumerate}
+  \item Once, on a new machine: double-click \file{setup.bat} (creates the Python
+        environment, installs libraries, trains the models).
+  \item For the demonstration: double-click \file{demo.bat}. It starts the inference
+        server (port 5001) and the demonstration page (port 5006) and opens the browser.
+  \item On the page: \emph{Transmit} a single record with and without encryption;
+        \emph{Diagnose all 114 patients}; \emph{Start training} in each aggregation mode.
+  \item Afterwards: \file{stop.bat}. Individual scripts run with \file{run.bat <script.py>}.
+\end{enumerate}
+
+% =====================================================================
+\section{The Feedback-Controlled Adaptive Execution System}
+\label{sec:controller}
+% =====================================================================
+
+Everything so far uses one encryption setting, chosen by hand. This part adds a
+system that \emph{chooses} how to run each encrypted request --- from the
+network it is on, the machine it is on, and the user's requirements --- and
+that \emph{learns from what actually happened} to choose better next time.
+
+\begin{simple}
+Think of a delivery company. A bike is cheapest for one small parcel, a lorry
+for a hundred, and traffic changes during the day. A good dispatcher knows what
+each vehicle costs, looks at today's traffic and today's order, picks the
+cheapest vehicle that still arrives on time, and notices when deliveries run
+late and adjusts. This part is that dispatcher, for encrypted data.
+\end{simple}
+
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[A. Adaptive controller] runs each request against the real server:
+        decide, execute under a deadline, observe, and fall back if it fails
+        (\file{controller.py}, \texttt{AdaptiveController}).
+  \item[B. Privacy--accuracy--communication optimizer] predicts latency and
+        bytes for every configuration, rejects those breaking a user
+        constraint, and picks the best (\texttt{Optimizer}); for training, a
+        planner picks the aggregation mode (\file{fl\_planner.py}).
+  \item[C. Feedback estimator] corrects the link and compute estimates from
+        real requests, detects drift, and tracks failures
+        (\texttt{FeedbackEstimator}).
+\end{description}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.5cm and 0.55cm]
+\node[good,text width=2.7cm] (req) {request:\\ $n$ patients};
+\node[lock,text width=3.2cm,right=of req] (opt) {\textbf{B} optimizer\\ predict, filter, choose};
+\node[net,text width=2.9cm,right=of opt] (exe) {\textbf{A} execute\\ under deadline};
+\node[box,text width=2.4cm,right=of exe] (srv) {encrypted\\ server};
+\node[lock,text width=3.2cm,below=1.0cm of opt] (est) {\textbf{C} estimator\\ RTT, bandwidth,\\ compute, failures};
+\node[box,text width=2.7cm,left=of est] (prof) {measured profile\\ \file{profile.json}};
+\node[box,text width=2.9cm,right=of est] (obs) {observations:\\ time, bytes, errors};
+\draw[arr] (req)--(opt); \draw[arr] (opt)--(exe); \draw[arr,<->] (exe)--(srv);
+\draw[arr] (exe)--(obs); \draw[arr] (obs)--(est); \draw[arr] (est)--(opt); \draw[arr] (prof)--(opt);
+\end{tikzpicture}
+\end{center}
+
+\subsection{The configuration space, measured}
+A \term{configuration} fixes four things: the \textbf{model} (\texttt{linear}
+score, \texttt{proba} probability through the polynomial sigmoid, or
+\texttt{nn}), the \textbf{ring dimension} $N$ (4096, 8192, 16384), the
+\textbf{modulus chain and scale} $\Delta$ ($2^{20}$, $2^{30}$, $2^{40}$), and
+the \textbf{layout} (\texttt{per\_patient}, needing rotation keys, or
+\texttt{per\_feature}).
+
+\textbf{Security is never traded away.} Every configuration keeps 128-bit
+security: SEAL refuses to build a context whose modulus exceeds the cap for its
+ring size, so a weaker one cannot be constructed, let alone chosen.
+
+\file{profile\_configs.py} builds real keys for all 14 candidates, encrypts the
+114 test patients, runs the server's own compute path on the ciphertexts,
+decrypts, and records everything (median of 3 repeats). Nothing is estimated.
+
+\begin{center}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Configuration & $N$ & $\Delta$ & acc.\ \% & agree \% & max error & keys MB & ct KB & enc ms & server ms\\
+\midrule
+\texttt{linear-n4096-s20-pp} & 4096 & $2^{20}$ & 97.37 & 97 & 1.9e+00 & 5.07 & 68 & 1.8 & 3.5 \\
+\texttt{linear-n4096-s20-pf} & 4096 & $2^{20}$ & 98.25 & 100 & 8.3e-01 & 0.32 & 68 & 1.8 & 11.3 \\
+\texttt{linear-n4096-s30-pp} & 4096 & $2^{30}$ & 98.25 & 100 & 5.3e-03 & 6.56 & 86 & 1.8 & 3.4 \\
+\texttt{linear-n4096-s30-pf} & 4096 & $2^{30}$ & 98.25 & 100 & 2.4e-03 & 0.41 & 86 & 1.8 & 9.8 \\
+\texttt{linear-n8192-s30-pp} & 8192 & $2^{30}$ & 98.25 & 100 & 2.0e-03 & 14.13 & 174 & 3.5 & 7.7 \\
+\texttt{linear-n8192-s30-pf} & 8192 & $2^{30}$ & 98.25 & 100 & 2.4e-03 & 0.82 & 175 & 3.6 & 21.7 \\
+\texttt{linear-n8192-s40-pp} & 8192 & $2^{40}$ & 98.25 & 100 & 1.2e-05 & 35.30 & 331 & 4.1 & 13.5 \\
+\texttt{linear-n8192-s40-pf} & 8192 & $2^{40}$ & 98.25 & 100 & 7.1e-06 & 1.86 & 331 & 4.2 & 34.8 \\
+\texttt{proba-n8192-s30-pf} & 8192 & $2^{30}$ & 95.61 & 100 & 7.4e-02 & 3.80 & 457 & 8.2 & 103.9 \\
+\texttt{proba-n16384-s30-pf} & 16384 & $2^{30}$ & 95.61 & 100 & 1.1e-01 & 8.48 & 973 & 16.9 & 226.9 \\
+\texttt{proba-n16384-s40-pf} & 16384 & $2^{40}$ & 95.61 & 100 & 3.1e-04 & 7.90 & 1054 & 15.1 & 199.3 \\
+\texttt{nn-n8192-s30-pf} & 8192 & $2^{30}$ & 98.25 & 100 & 2.2e-02 & 2.29 & 340 & 5.5 & 112.3 \\
+\texttt{nn-n16384-s40a-pf} & 16384 & $2^{40}$ & 98.25 & 100 & 4.7e-04 & 5.60 & 855 & 11.8 & 240.1 \\
+\texttt{nn-n16384-s40-pf} & 16384 & $2^{40}$ & 98.25 & 100 & 4.7e-04 & 7.90 & 1053 & 15.0 & 328.1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Reading the table.} \texttt{pp} is per-patient, \texttt{pf}
+per-feature; ``keys'' is the public context uploaded once; ``ct'' one
+ciphertext; ``server ms'' is per ciphertext for \texttt{pp} and per request
+(all 114 patients at once) for \texttt{pf}. All 14 run, all keep 128-bit
+security. Three findings:
+\begin{itemize}
+  \item \textbf{The original configuration was never necessary.}
+        \texttt{linear-n4096-s30-pf} reaches the same 98.25\% accuracy and 100\%
+        agreement with a 0.41 MB key upload instead of 35.30 MB
+        (86$\times$ smaller) and an 86 KB ciphertext instead of 331 KB.
+  \item \textbf{Depth costs bytes.} The polynomial sigmoid and the neural
+        network need longer chains: 3--12$\times$ larger ciphertexts and
+        10--30$\times$ more server time than the linear path.
+  \item \textbf{Accuracy alone is not a safety check} (below).
+\end{itemize}
+
+\begin{warn}
+\textbf{Too little precision makes diagnoses random.} At $\Delta=2^{20}$ the
+per-patient layout's measured accuracy was 97.37\%, 95.61\% and 98.25\% in
+three profiling runs of the \emph{same} configuration, with a maximum error of
+1.9 --- larger than many patients' scores. CKKS adds fresh random noise at every
+encryption, and 20 bits are not enough to keep it away from the decision
+boundary, so the same patient can be diagnosed differently on two attempts.
+Agreement on 114 test patients does not catch this; the optimizer therefore
+also bounds the \emph{numerical error} (default $\le 0.01$).
+\end{warn}
+
+\subsection{The optimizer (B)}
+\subsubsection{Cost model}
+For $n$ patients on configuration $c$, with measured RTT, upload and download
+rates $u,d$ (bytes/s) and learned compute multipliers $k_{\text{srv}},k_{\text{cli}}$
+(1 = as profiled):
+\begin{align}
+T_{\text{connect}} &= [\text{no keys}]\,t_{\text{keygen}} + [\text{no session}]\,2\,\text{RTT}
+   + [\text{not cached}]\left(\frac{B_{\text{ctx}}}{u} + k_{\text{srv}} t_{\text{ingest}} + \text{RTT}\right)\\
+T_{\text{pp}} &= T_{\text{connect}} + r\,\text{RTT} + k_{\text{cli}} n (t_{\text{enc}}+t_{\text{dec}})
+   + \frac{n B_{\text{ct}} + rF}{u} + k_{\text{srv}} n\,t_{\text{srv}} + \frac{n B_{\text{res}}}{d},
+   \; r=\lceil n/32\rceil\\
+T_{\text{pf}} &= T_{\text{connect}} + r\,\text{RTT} + k_{\text{cli}} r(30 t_{\text{enc}}+t_{\text{dec}})\notag\\
+  &\qquad + \frac{r(30 B_{\text{ct}}+F)}{u} + k_{\text{srv}} r\,t_{\text{srv}} + \frac{r B_{\text{res}}}{d},
+   \qquad r=\lceil n/(N/2)\rceil
+\end{align}
+$B$ are byte sizes from the profile, $F$ a frame overhead, $[\cdot]$ is 1 when
+the condition holds, and $\lceil\cdot\rceil$ rounds up.
+
+\subsubsection{Constraints and objective}
+A configuration is rejected, with a written reason, if its measured accuracy is
+below the requirement (default 95\%), its agreement with plaintext is not
+100\%, its numerical error exceeds the bound (default 0.01), its output type is
+not what the user asked for, its security is under 128 bits, or its predicted
+latency or upload exceeds a budget. Among the survivors it minimises
+\begin{equation}
+J_c = \hat T_c + p_{\text{fail}}(c)\big(D + \hat T_c\big) + [\hat T_c > D]\cdot 10D
+\end{equation}
+with $D$ the deadline: a failure wastes the deadline and must then be redone,
+and a configuration predicted to miss the deadline is penalised heavily.
+
+\subsubsection{When to pay for keys: rent or buy}
+The per-patient layout needs a large one-time key upload, after which every
+request is small; the per-feature layout needs almost no keys but a larger
+upload every time. Choosing only what is cheapest \emph{for this request} never
+pays that upload, even when many later requests would repay it --- the classic
+\term{ski-rental problem}. The controller tracks, for each configuration $c$
+not on the server, the time already lost by not having it,
+\begin{equation}
+R_c \leftarrow R_c + \max\!\big(0,\; \hat T_{\text{chosen}} - \hat T_c^{\text{warm}}\big),
+\end{equation}
+and uploads its keys once $R_c \ge \theta\,(\hat T_c^{\text{cold}} - \hat T_c^{\text{warm}})$,
+provided $c$ really is cheaper once cached. Only \emph{past} requests count:
+letting the current request vote would let a single one-off request trigger a
+large upload it never benefits from (a bug the unit tests caught). At
+$\theta=1$ this is the textbook break-even rule, provably within 2$\times$ of
+the best hindsight choice; smaller $\theta$ invests sooner and gives up that
+guarantee.
+
+\textbf{Choosing $\theta$ without cheating} (\file{tune\_investment.py}): 20
+random workloads $\times$ 5 links to choose it, 20 \emph{different} random
+workloads to check it once, and the benchmark workload used in neither.
+Baseline: the best \emph{single} configuration for that exact workload and
+link, chosen in hindsight --- information no real client has.
+
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{tuning workloads} & \multicolumn{2}{c}{held-out workloads}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Investment rule & mean & worst & mean & worst\\
+\midrule
+greedy (never invests) & 1.111 & 2.430 & 1.176 & 2.717\\
+$\theta=1$ (break-even, guaranteed) & 1.002 & 1.696 & 0.977 & 1.670\\
+$\theta=0.5$ & 0.912 & 1.462 & --- & ---\\
+$\theta=0.25$ & 0.873 & 1.308 & --- & ---\\
+$\theta=0.1$ \textbf{(chosen)} & \textbf{0.863} & 1.308 & \textbf{0.830} & 1.359\\
+$\theta=0.02$ & 0.861 & 1.308 & --- & ---\\
+\bottomrule
+\end{tabular}
+\end{center}
+Values are total time relative to that hindsight baseline, so 0.830 means 17\%
+\emph{faster} than a baseline with information the controller never has, and
+1.176 means 18\% slower. Greedy is the worst of the three: it never buys the
+keys that would make every later request cheaper.
+
+\subsection{The feedback estimator (C)}
+\begin{warn}
+\textbf{Accuracy cannot be learned at run time.} When a hospital asks for a
+diagnosis it does not know the true answer, so no observation during a request
+reveals whether the answer was right. Accuracy, agreement and error are
+measured offline and used only as constraints. What \emph{is} observed, and
+learned: round-trip time, effective upload rate, server compute time, client
+crypto time, and failures.
+\end{warn}
+
+Every estimate is an \term{exponentially weighted moving average},
+$\hat x \leftarrow (1-\alpha)\hat x + \alpha x_{\text{obs}}$ with $\alpha=0.5$:
+\begin{itemize}
+  \item \textbf{Upload rate} from any transfer over 256 KB:
+        $u_{\text{obs}} = B_{\text{up}}/(t_{\text{net}} - r\,\text{RTT} - B_{\text{down}}/d)$,
+        where $t_{\text{net}} = t_{\text{HTTP}} - t_{\text{server}}$ (the server reports its own compute time).
+  \item \textbf{Round-trip time} from small exchanges (under 16 KB).
+  \item \textbf{Compute:} $k_{\text{srv}}, k_{\text{cli}}$ as ratios of observed to predicted.
+  \item \textbf{Drift:} if observed network time differs from prediction by more
+        than 1.6$\times$ (on exchanges longer than 0.2 s), re-measure the link.
+  \item \textbf{Failures:} $p_{\text{fail}} = (f+0.2)/(a+10)$ after $f$ failures
+        in $a$ attempts (2\% before any evidence); a timeout also caps the
+        upload estimate at $B/D$.
+  \item \textbf{Fail fast:} when \emph{every} allowed configuration is predicted
+        to miss the deadline, the request is attempted once and reported as
+        infeasible instead of burning the deadline again on each fallback.
+\end{itemize}
+
+\textbf{Measuring versus learning.} The \emph{adaptive} strategy cannot learn,
+so it must measure the link up front: pings for RTT, then incompressible
+probes, first 256 KB and then one sized to last about a second. A probe that
+fits in the socket buffers measures how fast bytes are handed to the operating
+system, not how fast the link carries them, and over-estimates a slow link ---
+the first version of this controller made exactly that mistake and
+under-predicted by 43\%. The \emph{feedback} strategy instead starts from a
+prior (a modest broadband link) and corrects it from the first real request,
+because on a 600 ms satellite link the probing alone costs 7.4 s.
+
+\subsection{The federated planner}
+A training round's phase closes only when every hospital has submitted, so each
+phase costs as much as its \emph{slowest} hospital:
+\begin{equation}
+T_{\text{round}} = C_0(m,n) + \sum_{p\,\in\,\text{phases}(m)}\;\max_{h}\left(\text{RTT}_h + \frac{U_p(n)}{u_h} + \frac{D_p(n)}{d_h}\right)
+\end{equation}
+$m$ is the mode (plain: 1 phase, secure aggregation: 4, homomorphic: 1),
+$U_p(n), D_p(n)$ are the bytes one hospital sends and receives in phase $p$ ---
+measured on the wire with TLS and HTTP headers included, and interpolated in
+the number of hospitals, because secure aggregation's key-share messages grow
+with $n$ --- and $C_0$ is everything that is not network, measured on an
+unshaped link. The planner rejects modes that break the privacy requirement
+(``the coordinator must not see individual updates'' rejects plain), picks the
+fastest of the rest, and uses the measured differential-privacy results to warn
+when a federation is too small for its accuracy target.
+
+\subsection{Experiments}
+\textbf{Strategies.} \emph{fixed}: the configuration used before this work
+(linear, per-patient, $N=8192$, $2^{40}$). \emph{manual}: the single
+configuration an expert would fix in advance --- the best for this workload on
+nominal broadband, chosen offline from the profile. \emph{adaptive}: the
+optimizer on every request, link measured once, no learning, no fallback.
+\emph{feedback}: the full system. Comparing \emph{adaptive} with
+\emph{feedback} isolates what the learning adds.
+
+\textbf{Workload.} Ten requests of 1, 5, 1, 20, 114, 3, 1, 50, 10, 1 patients:
+single urgent cases mixed with batches. Never used for tuning.
+
+\textbf{Conditions.} wifi, broadband, mobile, satellite (600 ms), constrained
+(2 Mbit/s), drift (broadband degrading to constrained halfway), contention
+(broadband with every CPU core loaded from the fourth request), and two
+stricter cases requiring numerical error $\le10^{-4}$ on mobile and on the
+constrained link, and two with \emph{real packet loss} (1\% and 5\%,
+Section~\ref{sec:loss}). Deadline 30 s per request; a request still running is aborted
+and counted as a timeout. Bytes are counted by the link emulator, so probes and
+key uploads are included.
+
+\subsubsection{Session time}
+\begin{center}
+\begin{tabular}{lrrrrr}
+\toprule
+Condition & fixed & manual & adaptive & feedback & feedback vs fixed\\
+\midrule
+wifi & 41.7 & 6.5 & 6.7 & \textbf{4.2} & 9.8$\times$\\
+broadband & 54.3 & 10.5 & 9.7 & \textbf{9.5} & 5.7$\times$\\
+mobile & 128.2 & 31.9 & 26.7 & \textbf{24.5} & 5.2$\times$\\
+satellite & 90.8 & \textbf{23.5} & 27.6 & 27.7 & 3.3$\times$\\
+constrained & 271.1 & 111.7 & \textbf{83.4} & 83.5 & 3.2$\times$\\
+drift & 91.4 & 55.1 & 26.5 & \textbf{23.6} & 3.9$\times$\\
+contention & 93.8 & 12.7 & 9.4 & \textbf{9.1} & 10.3$\times$\\
+precise-mobile & 127.8 & 115.0 & 117.3 & \textbf{114.4} & 1.1$\times$\\
+precise-constrained & \textbf{271.3} & 400.8 & 403.4 & 313.0 & 0.9$\times$\\
+loss 1\% (real) & 126.6 & 26.8 & \textbf{19.1} & 20.8 & 6.1$\times$\\
+loss 5\% (real) & 253.3 & 76.5 & 61.7 & \textbf{56.8} & 4.5$\times$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Seconds for the whole ten-request workload; bold is the best in each row.
+
+\chart{controller-latency.png}{0.98}{Session time by condition and strategy
+(log scale). The fixed configuration loses everywhere; the adaptive strategies
+win most, and the two ``precise'' cases are where no configuration fits.}
+
+\subsubsection{Communication}
+\begin{center}
+\begin{tabular}{lrrrr}
+\toprule
+Condition (MB uploaded per session) & fixed & manual & adaptive & feedback\\
+\midrule
+wifi & 103.6 & 26.2 & 20.6 & 20.6\\
+broadband & 103.6 & 26.2 & 20.6 & 21.4\\
+mobile & 103.5 & 26.2 & 19.5 & 19.1\\
+satellite & 103.6 & 26.2 & 20.6 & 21.4\\
+constrained & 182.2 & 26.2 & 18.5 & 18.5\\
+drift & 97.7 & 26.2 & 20.6 & 19.3\\
+contention & 103.6 & 26.2 & 20.6 & 21.4\\
+precise-mobile & 103.5 & 101.3 & 102.8 & 101.3\\
+precise-constrained & 182.2 & 101.2 & 101.4 & 102.3\\
+loss 1\% (real) & 103.6 & 26.2 & 21.4 & 19.1\\
+loss 5\% (real) & 165.0 & 26.2 & 19.8 & 18.2\\
+\bottomrule
+\end{tabular}
+\end{center}
+\chart{controller-upload.png}{0.98}{Bytes uploaded per session, including
+probes and key uploads.}
+
+\subsubsection{Reliability, accuracy and prediction quality}
+\begin{center}
+\begin{tabular}{lrrrrr}
+\toprule
+Strategy & sessions & timeouts & fallbacks & accuracy & median prediction error\\
+\midrule
+fixed & 11 & 27 & 0 & 98.48\% & ---\\
+manual & 11 & 10 & 0 & 98.06\% & ---\\
+adaptive & 11 & 10 & 0 & 98.06\% & 24.2\%\\
+feedback & 11 & \textbf{6} & 1 & 98.23\% & \textbf{14.7\%}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{warn}
+\textbf{The accuracy column is a trap, and reading it correctly matters.}
+Accuracy is computed only over requests that \emph{completed}. The fixed
+strategy shows the highest figure (98.38\%) precisely because it timed out on
+19 requests, and the patients in those requests never counted. A strategy that
+fails more can look more accurate. The like-for-like statement is that every
+completed request, under every strategy, produced the same diagnoses as the
+unencrypted model: agreement was 100\% throughout.
+\end{warn}
+
+\subsubsection{What the numbers say}
+\begin{itemize}
+  \item \textbf{Against the original fixed configuration: 4.9$\times$ faster on
+        average} (median 4.5$\times$, best 10.3$\times$ under CPU contention)
+        and \textbf{5.2$\times$ less data uploaded}, with less than a quarter
+        as many timeouts (6 against 27).
+  \item \textbf{Against an expert's fixed choice: 21\% faster on average.} The
+        gap is widest exactly where a fixed choice cannot help: the link that
+        degrades mid-session (2.3$\times$ faster), CPU contention
+        (1.4$\times$), wifi (1.5$\times$), packet loss (1.3$\times$).
+  \item \textbf{Feedback beyond adaptation: 8\% faster on average, and its
+        predictions are 1.6$\times$ closer} (14.7\% median error against
+        24.2\%), with timeouts down from 10 to 6. Its largest single win
+        (1.6$\times$ on wifi) comes from not paying for probes on a link that
+        the first real request measures anyway.
+  \item \textbf{Where the controller loses, and why.} On the satellite link the
+        expert's fixed choice wins (23.1 s against 27.6 s). Once settled, the
+        controller is 1.9$\times$ faster \emph{per request} (median 1.11 s
+        against 2.07 s over the last eight requests), but its start-up costs
+        12.7 s on the second request alone: on a 600 ms link both a link probe
+        (6.2 s, triggered when the first request disagreed with the prior) and
+        an early key upload are expensive. Ten requests are not enough to repay
+        that; a longer session reverses the ranking.
+  \item \textbf{When nothing fits, nothing helps.} Requiring
+        $10^{-4}$ precision on a 2 Mbit/s link makes every configuration exceed
+        the 30 s deadline: the smallest qualifying request is 9.94 MB, which
+        needs about 40 s. Every strategy fails most requests there. The
+        controller's contribution is to \emph{say so} --- it reports the
+        constraints as unsatisfiable and stops retrying, which cut its time
+        from 592.7 s (three attempts per request) to 313.0 s. The honest
+        conclusion is that this configuration space has no answer for that
+        combination of link and precision; the fix is a better link, a longer
+        deadline, or accepting $10^{-2}$ precision, where the same link is
+        comfortable.
+\end{itemize}
+
+\subsubsection{Real packet loss}
+\label{sec:loss}
+Everything above shapes delay and bandwidth in Python, which cannot drop
+packets: by the time bytes reach a TCP proxy they have already been delivered
+in order, and discarding them would corrupt the stream rather than emulate
+loss. Real loss has to happen below TCP, in the kernel. \file{docker\_netem.py}
+borrows one: a container applies Linux \texttt{tc netem} to its own interface
+and relays the connection, so packets really are dropped, and TCP really does
+retransmit and back off.
+
+\textbf{The emulator, validated first} (1 MB upload over one kept-alive
+connection, \texttt{delay 15ms rate 40mbit}):
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Loss & measured RTT & measured upload & 1 MB takes\\
+\midrule
+0\% & 33.5 ms & 29.7 Mbit/s & 0.28 s\\
+1\% & 33.3 ms & 9.9 Mbit/s & 0.85 s\\
+5\% & 33.1 ms & 3.9 Mbit/s & 2.13 s\\
+\bottomrule
+\end{tabular}
+\end{center}
+The round trip is unaffected --- a one-way delay of 15 ms shows up as 33 ms,
+as expected --- while throughput collapses to a third and then to an eighth.
+That collapse is TCP's congestion control reacting to dropped packets, and it
+is precisely what a Python proxy cannot reproduce. The container itself adds
+nothing measurable: with shaping off, 14.9 ms against 15.3 ms straight to the
+server.
+
+\begin{warn}
+\textbf{What this found in my own controller.} Under 1\% loss the first version
+of the feedback strategy was \emph{slower} than the same controller with
+feedback switched off (24.4 s against 15.7 s). The fault was in the drift
+detector: loss makes individual requests vary wildly, and the detector read
+every outlier as a changed link, re-measuring three times for 9.4 s of pure
+overhead. A link that really changed deviates \emph{persistently and in one
+direction}, whereas loss jitter alternates --- so the rule now needs two
+consecutive deviations of the same sign, plus a cooldown between probes. After
+the fix, on the same link: 20.8 s, with the median prediction error down from
+41.5\% to 12.3\%. Genuine drift is still caught: the degrading-link condition
+improved from 27.9 s to 23.6 s.
+\end{warn}
+
+Honest limits of this emulator: loss and delay apply to the container's egress
+only (its ingress is unshaped), the rate cap is shared between the two
+directions, and everything still runs on one machine.
+
+\subsubsection{The federated planner}
+Calibrated on unshaped links, then validated on links it had never seen:
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Links & hospitals & planner picked & measured best\\
+\midrule
+mobile & 3 & secure aggregation & secure aggregation\\
+mobile & 8 & secure aggregation & secure aggregation\\
+constrained & 3 & secure aggregation & secure aggregation\\
+constrained & 8 & secure aggregation & secure aggregation\\
+heterogeneous & 5 & secure aggregation & secure aggregation\\
+\bottomrule
+\end{tabular}
+\end{center}
+It chose the faster privacy-preserving mode in 5 of 5 cases, with a median
+round-time prediction error of 14.3\% (maximum 42.1\%). Choosing homomorphic
+aggregation instead would have been 2.96$\times$ slower on average --- on the
+constrained link, 2.58 s per round against 0.67 s, because a hospital's
+encrypted update is 332 KB against 7 KB of masked update.
+
+\chart{fl-planner-accuracy.png}{0.62}{Predicted against measured federated
+round time. Points on the dashed line are perfect predictions.}
+
+\subsection{Honest limitations of this part}
+\begin{itemize}
+  \item \textbf{One repetition.} These sessions were run once per condition, so
+        the differences are not accompanied by error bars. Differences of a few
+        percent (feedback against adaptive on a stable link) are inside the
+        noise; the large ones (against the fixed configuration) are not.
+  \item \textbf{The design was revised twice after seeing results.} The first
+        run exposed pointless retrying when no configuration can meet the
+        deadline, and expensive probing on high-latency links; the packet-loss
+        runs then exposed a drift detector that mistook loss jitter for a
+        changed link. Each fault was fixed and the affected conditions re-run.
+        The tuning of $\theta$, by contrast, never touched the benchmark
+        workload.
+  \item \textbf{Packet loss is tested, but only two rates.} 1\% and 5\% were
+        measured through a kernel shaper (Section~\ref{sec:loss}); jitter,
+        reordering and bursty (correlated) loss were not, and neither was a
+        link that loses packets \emph{and} has a long round trip.
+  \item \textbf{Energy was not measured.} Windows exposes no reliable
+        per-process energy figure; CPU time is reported instead.
+  \item \textbf{One machine.} Client, server and emulator share one laptop, so
+        ``CPU contention'' slows all three together. One early measurement was
+        corrupted by an unrelated program on the same laptop, and another by
+        the laptop sleeping mid-request; both were detected and re-run.
+  \item \textbf{The planner's accuracy is modest.} A 14.3\% median error is
+        good enough to rank the modes correctly here, but it is not the 1.7\%
+        of the inference cost model.
+  \item \textbf{Prior art.} Adaptive parameter and layout selection for
+        encrypted computation is an active research area, and this combination
+        has not been compared against that literature.
+\end{itemize}
+
+% =====================================================================
+\section{Limitations and Future Work}
+% =====================================================================
+\begin{itemize}
+  \item \textbf{Evidence vs proof}: entropy and wiretap tests are evidence; the security guarantee rests on Ring-LWE hardness.
+  \item \textbf{Semi-honest secure aggregation}: no consistency round against a malicious coordinator.
+  \item \textbf{Split custody, not threshold FHE}: the key is rebuilt during the ceremony; future: OpenFHE or Lattigo.
+  \item \textbf{Self-applied clipping}: needs zero-knowledge proofs to enforce.
+  \item \textbf{Emulated WAN}: all links emulated on one machine; future: real multi-site deployment.
+  \item \textbf{DP in small federations}: 5 hospitals is too small a crowd for strong DP.
+  \item \textbf{Polynomial sigmoid}: costs 2.6 accuracy points and depth; alternatives include returning the encrypted score only.
+  \item \textbf{IND-CPA-D}: decrypted CKKS outputs must not be returned to untrusted parties.
+  \item \textbf{Dataset}: 569 patients, one hospital dataset split artificially.
+\end{itemize}
+
+% =====================================================================
+\section{Glossary (A--Z)}
+% =====================================================================
+\small
+\begin{description}[style=nextline,leftmargin=1.2em,itemsep=0.1em]
+\item[Accuracy] Fraction of predictions that are correct.
+\item[Activation function] Non-linear function applied after a weighted sum (here, squaring).
+\item[Adam] Gradient-descent variant with adaptive per-weight step sizes.
+\item[Adversary] The attacker in a threat model.
+\item[AEAD] Authenticated encryption: confidentiality plus tamper detection (AES-GCM).
+\item[AES] Advanced Encryption Standard, the standard symmetric block cipher.
+\item[Aggregation] Combining hospitals' updates into one.
+\item[Anonymised] Stripped of names, IDs and anything identifying a person.
+\item[API] The set of operations a program exposes (the HTTP endpoints).
+\item[AUC] Area under ROC curve; 0.5 is guessing, 1.0 perfect.
+\item[Authentication] Confirming who sent a message.
+\item[Base64] Text encoding of bytes; 33\% size overhead.
+\item[Bandwidth] Link capacity in bits per second.
+\item[Bias (model)] The constant term $b$ added to the weighted sum.
+\item[Big-endian] Most significant byte first; network byte order.
+\item[Bit] A 0 or 1.
+\item[Block cipher] Encrypts fixed-size blocks (AES: 128 bits).
+\item[Bootstrapping] Refreshing an exhausted HE ciphertext; not needed here.
+\item[Byte] 8 bits; values 0--255.
+\item[Cache] Stored data reused to save time or bytes.
+\item[Cell nucleus] The dark central part of a cell; its size and shape are measured.
+\item[Certificate / CA] Signed binding of a public key to a name / its signer.
+\item[Chebyshev polynomials] Polynomial family giving stable, even-error approximations.
+\item[Ciphertext] Encrypted data.
+\item[CKKS] Homomorphic encryption scheme for approximate real-number arithmetic.
+\item[Clipping] Shrinking an update to a maximum L2 length $C$.
+\item[Collision resistance] Hard to find two inputs with the same hash.
+\item[Confusion matrix] Table of TP, FP, TN, FN.
+\item[Context (TenSEAL)] Parameters plus keys; the public version is sent to the server.
+\item[Crossover point] Number of patients where two layouts cost the same.
+\item[CSPRNG] Unpredictable random number generator for cryptography.
+\item[Delta update] Change in weights sent instead of full weights.
+\item[Denial of service] Making a service unavailable, e.g.\ by huge requests.
+\item[Depth (multiplicative)] Longest chain of multiplications in an encrypted computation.
+\item[Differential privacy] Guarantee that output barely depends on any one person; $(\varepsilon,\delta)$.
+\item[Diffie--Hellman] Key agreement over a public channel.
+\item[Digest] Output of a hash function.
+\item[Digital signature] Proof of origin and integrity made with a private key.
+\item[Dirichlet split] Random uneven division of data among hospitals.
+\item[Dot product] Sum of products of matching vector entries.
+\item[Dropout (FL)] A hospital that disconnects mid-round.
+\item[Ed25519] Elliptic-curve signature scheme on Curve25519.
+\item[Elliptic curve] Algebraic curve whose points form a group used for public-key crypto.
+\item[Encoding] Rule for turning information into bytes.
+\item[Entropy] Average unpredictability, $H=-\sum p_i\log_2p_i$; 0 to 8 bits per byte.
+\item[Epoch] One pass over the training data.
+\item[Epsilon ($\varepsilon$)] Privacy budget; smaller is more private.
+\item[F1 score] Harmonic mean of precision and recall.
+\item[FedAvg] Weighted average of locally trained models.
+\item[Feature] One input measurement.
+\item[Federated learning] Training across data owners without moving data.
+\item[Fine-needle aspirate (FNA)] A biopsy that draws cells out of a lump through a thin needle.
+\item[Fixed point] Real numbers stored as integers scaled by a constant ($2^{32}$).
+\item[Floating point] Computer representation of real numbers (\texttt{float64}).
+\item[Forward secrecy] Past sessions stay safe if long-term keys later leak.
+\item[Frame] One complete binary message on the wire.
+\item[Galois keys] CKKS keys that let the server rotate slots.
+\item[Gaussian noise] Random values from a bell-shaped normal distribution.
+\item[Gradient] Vector of slopes of the loss; direction of steepest increase.
+\item[Gradient descent] Repeatedly stepping against the gradient to reduce loss.
+\item[Gradient inversion] Recovering training data from an update.
+\item[Hash function] Maps any input to a fixed-size fingerprint.
+\item[Hex / hex dump] Base-16 notation; byte-by-byte view of data.
+\item[HKDF / HMAC] Key derivation / keyed hash built on HMAC.
+\item[Homomorphic encryption] Encryption allowing computation on ciphertexts.
+\item[Honest-but-curious] Follows the protocol but tries to learn secrets.
+\item[HTTP / HTTPS] Web request protocol / HTTP over TLS.
+\item[IID / non-IID] Hospitals with similar / different data distributions.
+\item[IND-CPA] Ciphertexts reveal nothing even for chosen plaintexts.
+\item[IND-CPA-D] Stronger notion including decryption results; CKKS is vulnerable.
+\item[Inference] Using a trained model to predict.
+\item[Integrity] Assurance data was not altered.
+\item[Keep-alive] Reusing one TCP connection for many requests.
+\item[Key] Secret value controlling encryption.
+\item[L2 norm] Vector length $\sqrt{\sum v_i^2}$.
+\item[Label] Correct answer for a training example.
+\item[Lagrange interpolation] Rebuilding a polynomial's value from points.
+\item[Latency] Delay.
+\item[Lattice] Regular multidimensional grid; basis of post-quantum crypto.
+\item[Learning rate] Step size in gradient descent.
+\item[Level] Remaining primes in a CKKS modulus chain.
+\item[Logarithm] Inverse of exponentiation.
+\item[Logistic regression] Linear score plus sigmoid classifier.
+\item[Logit] The score $s$ before the sigmoid.
+\item[Long polling] Server holds a request open until there is news.
+\item[Loss] Number measuring model error.
+\item[LRU] Evict least recently used cache entry.
+\item[LWE / Ring-LWE] Hard noisy-equations problems underlying CKKS.
+\item[Magic number] Fixed bytes identifying a format.
+\item[Membership inference] Attack deciding if a person was in the training data.
+\item[Modular arithmetic] Arithmetic that wraps around at a modulus.
+\item[Modulus chain] Primes whose product is the CKKS ciphertext modulus.
+\item[Multi-tenant] One server serving several independent clients.
+\item[Neural network] Layers of weighted sums and activations.
+\item[Nonce] Value used only once with a key.
+\item[Non-repudiation] Sender cannot deny sending.
+\item[Oracle (benchmark)] The best choice, known only in hindsight.
+\item[Parameters] Learned numbers of a model; also crypto settings.
+\item[Pathologist] A doctor who diagnoses disease by examining tissue and cells.
+\item[PKI] Public-key infrastructure: CAs and certificates.
+\item[Plaintext] Unencrypted data.
+\item[Poisoning] Sending harmful updates to corrupt a shared model.
+\item[Polynomial] Sum of powers of a variable with coefficients.
+\item[Port] Number selecting a program on a machine.
+\item[Post-quantum] Believed secure against quantum computers.
+\item[Precision / Recall] Correct share of positive predictions / of real positives found.
+\item[PRG] Expands a seed into a long pseudorandom stream.
+\item[Private / public key] Secret / shareable halves of a key pair.
+\item[Probability] Number from 0 to 1 expressing likelihood.
+\item[Regularisation] Penalty keeping weights small; strength $1/C$.
+\item[Relinearisation] Shrinking a 3-part CKKS product back to 2 parts.
+\item[Replay attack] Re-sending a recorded valid message.
+\item[Rescaling] Dividing a CKKS ciphertext by a prime to control scale.
+\item[RDP] Rényi differential privacy; tight accounting over rounds.
+\item[Round (FL)] One cycle of distribute, train, aggregate.
+\item[RTT] Round-trip time.
+\item[Scale ($\Delta$)] Multiplier turning reals into integers in CKKS ($2^{40}$).
+\item[Secret sharing] Splitting a secret so only enough shares rebuild it.
+\item[Secure aggregation] Server learns only the sum of updates.
+\item[Seed] Starting value of a random generator.
+\item[Semantic security] Ciphertexts leak nothing about plaintexts.
+\item[Sensitivity] Maximum effect of one participant on a result.
+\item[Serialisation] Converting objects to bytes.
+\item[Session] Registered, authenticated client identity.
+\item[SHA-256] 256-bit cryptographic hash.
+\item[Sigmoid] $1/(1+e^{-s})$, maps scores to probabilities.
+\item[SIMD / slot] Many values packed and processed in one ciphertext.
+\item[Small-order point] Weak curve point enabling signature forgery.
+\item[Socket] Network endpoint (IP + port).
+\item[Standard deviation / variance] Spread of values / its square.
+\item[Standardisation] Rescaling to mean 0, standard deviation 1.
+\item[Stratified split] A train/test split that keeps the class ratio equal in both parts.
+\item[Symmetric encryption] Same key encrypts and decrypts.
+\item[TCP] Reliable ordered transport protocol.
+\item[TenSEAL / SEAL] Python HE library / Microsoft's C++ HE library.
+\item[Threat model] Statement of attacker goals and abilities.
+\item[Threshold scheme] $t$ of $n$ parties needed.
+\item[Throughput] Achieved data rate.
+\item[TLS 1.3] Current secure-channel protocol; 1-RTT handshake.
+\item[Token bucket] Rate-limiting algorithm for bandwidth emulation.
+\item[Train/test split] Separating data for learning and for honest evaluation.
+\item[View vs copy] Shared memory window vs independent duplicate of an array.
+\item[WDBC] Wisconsin Diagnostic Breast Cancer dataset: 569 patients, 30 measurements each.
+\item[Wire format] Exact byte layout of network messages.
+\item[Worst (feature)] Average of the three largest values of a measurement over the nuclei.
+\item[WSGI] Python interface between web servers and applications.
+\item[X.509] Standard certificate format.
+\item[X25519] Diffie--Hellman on Curve25519.
+\item[XOR] Bitwise exclusive-or.
+\item[Zero-knowledge proof] Proving a statement without revealing why it is true.
+\end{description}
+\normalsize
+
+% =====================================================================
+\section*{References}
+\addcontentsline{toc}{section}{References}
+% =====================================================================
+\small\raggedright
+\begin{enumerate}[label={[\arabic*]}]
+\item J.~H.~Cheon, A.~Kim, M.~Kim, Y.~Song. Homomorphic Encryption for Arithmetic of Approximate Numbers. \emph{ASIACRYPT}, 2017.
+\item O.~Regev. On Lattices, Learning with Errors, Random Linear Codes, and Cryptography. \emph{STOC}, 2005.
+\item V.~Lyubashevsky, C.~Peikert, O.~Regev. On Ideal Lattices and Learning with Errors over Rings. \emph{EUROCRYPT}, 2010.
+\item B.~Li, D.~Micciancio. On the Security of Homomorphic Encryption on Approximate Numbers. \emph{EUROCRYPT}, 2021.
+\item R.~Gilad-Bachrach et al. CryptoNets: Applying Neural Networks to Encrypted Data. \emph{ICML}, 2016.
+\item B.~McMahan et al. Communication-Efficient Learning of Deep Networks from Decentralized Data. \emph{AISTATS}, 2017.
+\item K.~Bonawitz et al. Practical Secure Aggregation for Privacy-Preserving Machine Learning. \emph{ACM CCS}, 2017.
+\item C.~Dwork, A.~Roth. The Algorithmic Foundations of Differential Privacy. 2014.
+\item I.~Mironov. Rényi Differential Privacy. \emph{IEEE CSF}, 2017.
+\item A.~Shamir. How to Share a Secret. \emph{Communications of the ACM}, 1979.
+\item D.~J.~Bernstein et al. High-speed high-security signatures (Ed25519). 2012.
+\item E.~Rescorla. RFC 8446: The Transport Layer Security Protocol Version 1.3. 2018.
+\item C.~E.~Shannon. A Mathematical Theory of Communication. 1948.
+\item R.~Shokri et al. Membership Inference Attacks against Machine Learning Models. \emph{IEEE S\&P}, 2017.
+\item Microsoft SEAL, \url{https://github.com/microsoft/SEAL}; TenSEAL, \url{https://github.com/OpenMined/TenSEAL}.
+\item W.~H.~Wolberg, W.~N.~Street, O.~L.~Mangasarian. Breast Cancer Wisconsin (Diagnostic) Data Set. UCI Machine Learning Repository, 1995.
+\end{enumerate}
+
+\end{document}

@@ -1,0 +1,380 @@
+[
+  {
+    "profile": "fiber",
+    "cache": "warm",
+    "n": 1,
+    "predicted": {
+      "per_patient": 0.43163762874886447,
+      "per_feature": 0.8740912201689061
+    },
+    "actual": {
+      "per_patient": 0.4707685000030324,
+      "per_feature": 0.9455979999911506
+    },
+    "chosen": "per_patient",
+    "oracle": "per_patient",
+    "max_err": 2.256064263406188e-06,
+    "net": {
+      "rtt": 0.006154700007755309,
+      "up": 25169911.601327702,
+      "down": 25082069.95664233
+    }
+  },
+  {
+    "profile": "fiber",
+    "cache": "warm",
+    "n": 10,
+    "predicted": {
+      "per_patient": 0.9153329809191746,
+      "per_feature": 0.8838915564307283
+    },
+    "actual": {
+      "per_patient": 1.025413800001843,
+      "per_feature": 0.9993523000011919
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 4.261636689761872e-06,
+    "net": {
+      "rtt": 0.006130399997346103,
+      "up": 24332692.087607794,
+      "down": 24548191.499959785
+    }
+  },
+  {
+    "profile": "fiber",
+    "cache": "warm",
+    "n": 40,
+    "predicted": {
+      "per_patient": 2.5654356106659444,
+      "per_feature": 0.8967497096295471
+    },
+    "actual": {
+      "per_patient": 2.796132999996189,
+      "per_feature": 0.9342277999967337
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 4.230797481241666e-06,
+    "net": {
+      "rtt": 0.006354800003464334,
+      "up": 23682931.457945887,
+      "down": 24535956.557444338
+    }
+  },
+  {
+    "profile": "fiber",
+    "cache": "cold",
+    "n": 1,
+    "predicted": {
+      "per_patient": 1.9892714040211579,
+      "per_feature": 1.0904505740465016
+    },
+    "actual": {
+      "per_patient": 2.609767299989471,
+      "per_feature": 1.2037580999895
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 2.2750379109481855e-06,
+    "net": {
+      "rtt": 0.0056838000018615276,
+      "up": 24771052.68641041,
+      "down": 24435951.454177033
+    }
+  },
+  {
+    "profile": "fiber",
+    "cache": "cold",
+    "n": 10,
+    "predicted": {
+      "per_patient": 2.5243118838054324,
+      "per_feature": 1.1223066442022651
+    },
+    "actual": {
+      "per_patient": 3.038130699991598,
+      "per_feature": 1.207841700001154
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 6.411874139189422e-06,
+    "net": {
+      "rtt": 0.006072799995308742,
+      "up": 24791375.06261977,
+      "down": 24942518.620500166
+    }
+  },
+  {
+    "profile": "fiber",
+    "cache": "cold",
+    "n": 40,
+    "predicted": {
+      "per_patient": 4.189347183567815,
+      "per_feature": 1.1350268836545359
+    },
+    "actual": {
+      "per_patient": 4.948007700004382,
+      "per_feature": 1.2468159000127343
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 4.13356496054007e-06,
+    "net": {
+      "rtt": 0.0059812999970745295,
+      "up": 25036375.92719454,
+      "down": 23973807.91465041
+    }
+  },
+  {
+    "profile": "broadband",
+    "cache": "warm",
+    "n": 1,
+    "predicted": {
+      "per_patient": 0.5784424170090351,
+      "per_feature": 2.560798577890419
+    },
+    "actual": {
+      "per_patient": 0.5834864000062225,
+      "per_feature": 2.601294500011136
+    },
+    "chosen": "per_patient",
+    "oracle": "per_patient",
+    "max_err": 2.2699801327519253e-06,
+    "net": {
+      "rtt": 0.032550699994317256,
+      "up": 4965189.371166123,
+      "down": 12878810.395044968
+    }
+  },
+  {
+    "profile": "broadband",
+    "cache": "warm",
+    "n": 10,
+    "predicted": {
+      "per_patient": 1.6335143342597012,
+      "per_feature": 2.5634045436552597
+    },
+    "actual": {
+      "per_patient": 1.730961399996886,
+      "per_feature": 2.6205449999979464
+    },
+    "chosen": "per_patient",
+    "oracle": "per_patient",
+    "max_err": 4.24035671997558e-06,
+    "net": {
+      "rtt": 0.03294030000688508,
+      "up": 4956920.229215819,
+      "down": 12865994.765678233
+    }
+  },
+  {
+    "profile": "broadband",
+    "cache": "warm",
+    "n": 40,
+    "predicted": {
+      "per_patient": 5.191679819492546,
+      "per_feature": 2.566177216839636
+    },
+    "actual": {
+      "per_patient": 5.3692459000012605,
+      "per_feature": 2.597046599999885
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 4.239012721285462e-06,
+    "net": {
+      "rtt": 0.03253390001191292,
+      "up": 4949426.054951017,
+      "down": 12925181.13982127
+    }
+  },
+  {
+    "profile": "broadband",
+    "cache": "cold",
+    "n": 1,
+    "predicted": {
+      "per_patient": 7.885377688159461,
+      "per_feature": 3.140492916001688
+    },
+    "actual": {
+      "per_patient": 8.443034199997783,
+      "per_feature": 3.225061699995422
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 4.050745406658507e-06,
+    "net": {
+      "rtt": 0.03254679999372456,
+      "up": 4963281.00883435,
+      "down": 12815111.569004985
+    }
+  },
+  {
+    "profile": "broadband",
+    "cache": "cold",
+    "n": 10,
+    "predicted": {
+      "per_patient": 8.994733073217503,
+      "per_feature": 3.160918284587107
+    },
+    "actual": {
+      "per_patient": 9.529504199992516,
+      "per_feature": 3.145317400005297
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 6.1145670144924225e-06,
+    "net": {
+      "rtt": 0.03259499999694526,
+      "up": 4946960.2574871015,
+      "down": 12856403.705358949
+    }
+  },
+  {
+    "profile": "broadband",
+    "cache": "cold",
+    "n": 40,
+    "predicted": {
+      "per_patient": 12.566040281452379,
+      "per_feature": 3.1535631244918645
+    },
+    "actual": {
+      "per_patient": 13.199668100001873,
+      "per_feature": 3.1986854999995558
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 5.501975916644142e-06,
+    "net": {
+      "rtt": 0.03248619999794755,
+      "up": 4951756.34100255,
+      "down": 12868252.632919082
+    }
+  },
+  {
+    "profile": "mobile",
+    "cache": "warm",
+    "n": 1,
+    "predicted": {
+      "per_patient": 1.0357240789960582,
+      "per_feature": 10.70957268210132
+    },
+    "actual": {
+      "per_patient": 1.0499507000058657,
+      "per_feature": 10.66654419999395
+    },
+    "chosen": "per_patient",
+    "oracle": "per_patient",
+    "max_err": 2.289313290049222e-06,
+    "net": {
+      "rtt": 0.08262079999258276,
+      "up": 998438.4164750209,
+      "down": 3959394.696144988
+    }
+  },
+  {
+    "profile": "mobile",
+    "cache": "warm",
+    "n": 10,
+    "predicted": {
+      "per_patient": 4.836847481783954,
+      "per_feature": 10.697264870813264
+    },
+    "actual": {
+      "per_patient": 4.629186400008621,
+      "per_feature": 10.519813999999315
+    },
+    "chosen": "per_patient",
+    "oracle": "per_patient",
+    "max_err": 4.190578131613165e-06,
+    "net": {
+      "rtt": 0.08204680000199005,
+      "up": 998808.7556490058,
+      "down": 3971504.20288343
+    }
+  },
+  {
+    "profile": "mobile",
+    "cache": "warm",
+    "n": 40,
+    "predicted": {
+      "per_patient": 17.61984849892852,
+      "per_feature": 10.689757909839173
+    },
+    "actual": {
+      "per_patient": 17.130742800000007,
+      "per_feature": 10.529368400006206
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 4.187229482255361e-06,
+    "net": {
+      "rtt": 0.08214450000377838,
+      "up": 999395.5453359821,
+      "down": 3760861.6824815674
+    }
+  },
+  {
+    "profile": "mobile",
+    "cache": "cold",
+    "n": 1,
+    "predicted": {
+      "per_patient": 36.56220683481442,
+      "per_feature": 12.763218866049563
+    },
+    "actual": {
+      "per_patient": 36.75316120000207,
+      "per_feature": 12.5521013999969
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 2.7878526012159455e-06,
+    "net": {
+      "rtt": 0.08202770000207238,
+      "up": 998735.5029581063,
+      "down": 3818142.161517497
+    }
+  },
+  {
+    "profile": "mobile",
+    "cache": "cold",
+    "n": 10,
+    "predicted": {
+      "per_patient": 40.24227347132386,
+      "per_feature": 12.715593122662373
+    },
+    "actual": {
+      "per_patient": 40.41453399999591,
+      "per_feature": 12.541724199996679
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 4.695062202131339e-06,
+    "net": {
+      "rtt": 0.0821083000046201,
+      "up": 999324.1113207896,
+      "down": 3963911.92564519
+    }
+  },
+  {
+    "profile": "mobile",
+    "cache": "cold",
+    "n": 40,
+    "predicted": {
+      "per_patient": 49.73557656998092,
+      "per_feature": 11.966097231489275
+    },
+    "actual": {
+      "per_patient": 52.94849350000732,
+      "per_feature": 12.557401400001254
+    },
+    "chosen": "per_feature",
+    "oracle": "per_feature",
+    "max_err": 3.346937692327856e-06,
+    "net": {
+      "rtt": 0.08201359999657143,
+      "up": 1064907.8527933634,
+      "down": 3973484.7379902382
+    }
+  }
+]

@@ -1,0 +1,10 @@
+tenseal==0.3.17
+flask
+scikit-learn
+numpy
+requests
+matplotlib
+pytest
+cryptography
+cheroot
+waitress

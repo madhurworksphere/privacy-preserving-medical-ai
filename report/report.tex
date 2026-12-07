@@ -1,0 +1,903 @@
+% =====================================================================
+%  Privacy-Preserving Medical Risk Prediction with Homomorphic Encryption
+%  A beginner-friendly project report.
+%
+%  HOW TO COMPILE
+%    Easiest : upload this whole "report" folder to overleaf.com,
+%              open report.tex, press "Recompile". Nothing to install.
+%    Locally : install MiKTeX (Windows), then run twice:
+%                  pdflatex report.tex
+%                  pdflatex report.tex
+%              (twice, so the table of contents fills in)
+%
+%  Only standard packages are used. The three .png files must sit in the
+%  same folder as this file.
+% =====================================================================
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.4cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{tikz}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, fit, backgrounds}
+
+% ---------------------------------------------------------------- colours
+\definecolor{ink}{HTML}{1F2937}
+\definecolor{accent}{HTML}{2563EB}
+\definecolor{good}{HTML}{16A34A}
+\definecolor{bad}{HTML}{DC2626}
+\definecolor{warn}{HTML}{D97706}
+\definecolor{soft}{HTML}{F3F4F6}
+\definecolor{line}{HTML}{9CA3AF}
+\definecolor{purple}{HTML}{7C3AED}
+
+% ---------------------------------------------------------------- styling
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Privacy-Preserving Medical Prediction}
+\rhead{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstdefinestyle{shell}{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{soft},
+  frame=single,
+  rulecolor=\color{line},
+  breaklines=true,
+  columns=fullflexible,
+  showstringspaces=false,
+  xleftmargin=6pt,
+  framexleftmargin=6pt,
+}
+\lstset{style=shell}
+
+% Callout boxes
+\newtcolorbox{plainbox}[1][In plain words]{
+  colback=blue!4, colframe=accent, boxrule=0.7pt, arc=2pt,
+  title=#1, fonttitle=\bfseries\small, left=6pt, right=6pt, top=4pt, bottom=4pt}
+
+\newtcolorbox{honest}[1][Honest note]{
+  colback=orange!5, colframe=warn, boxrule=0.7pt, arc=2pt,
+  title=#1, fonttitle=\bfseries\small, left=6pt, right=6pt, top=4pt, bottom=4pt}
+
+\newtcolorbox{keyidea}[1][Key idea]{
+  colback=green!4, colframe=good, boxrule=0.7pt, arc=2pt,
+  title=#1, fonttitle=\bfseries\small, left=6pt, right=6pt, top=4pt, bottom=4pt}
+
+% TikZ shorthand
+\tikzset{
+  pbx/.style   ={rectangle, rounded corners=3pt, draw=line, fill=white,
+                 align=center, inner sep=6pt, font=\small},
+  cbox/.style  ={pbx, draw=accent, fill=blue!5},
+  sbox/.style  ={pbx, draw=warn, fill=orange!5},
+  gbox/.style  ={pbx, draw=good, fill=green!5},
+  pbox/.style  ={pbx, draw=purple, fill=purple!5},
+  step/.style  ={circle, draw=ink, fill=white, inner sep=1.5pt, font=\bfseries\scriptsize},
+  arrow/.style ={-{Stealth[length=2.4mm]}, draw=ink, thick},
+  dashline/.style={-{Stealth[length=2.4mm]}, draw=line, thick, dashed},
+}
+
+\title{\vspace{-1.2cm}\textbf{Privacy-Preserving Medical Risk Prediction}\\[4pt]
+\large Running a diagnostic model on patient data that the server can never read\\[10pt]
+\normalsize A beginner's guide to this project}
+\author{}
+\date{}
+
+% =====================================================================
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+\vspace{-1.4cm}
+
+\begin{center}
+\begin{tcolorbox}[width=0.92\linewidth, colback=soft, colframe=ink,
+                  boxrule=0.8pt, arc=3pt]
+\centering
+\textbf{The whole project in one sentence}\\[4pt]
+A hospital sends a patient's medical data to a cloud server \emph{while it is
+still encrypted}; the server calculates a cancer-risk prediction on that
+scrambled data without ever unlocking it, and sends back an encrypted answer
+that only the hospital can read.
+\end{tcolorbox}
+\end{center}
+
+\vspace{4pt}
+{\small\tableofcontents}
+\newpage
+
+% =====================================================================
+\section{What is this project about?}
+
+\subsection{The everyday problem}
+
+Imagine you want a doctor's opinion, but the doctor lives far away. You must
+mail your medical records to them. The moment you drop that envelope in the
+post, you have to \emph{trust} everyone who handles it: the postal service,
+the doctor's assistant, anyone who breaks into their office.
+
+This is exactly what happens with cloud computing today. When an app analyses
+your photos, your messages, or your medical data, it usually works like this:
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.1cm]
+  \node[cbox] (you) {\textbf{You}\\ your private data};
+  \node[sbox, right=3.4cm of you] (cloud) {\textbf{Cloud server}\\ has the clever program};
+  \draw[arrow] (you) -- node[above, font=\scriptsize] {sends data}
+                        node[below, font=\scriptsize, text=bad] {\textbf{readable!}} (cloud);
+  \node[below=0.5cm of cloud, font=\scriptsize, text=bad, align=center]
+       (r) {The server \emph{can} read everything.\\ You just have to trust it.};
+\end{tikzpicture}
+\caption{The normal way. Your data arrives unlocked.}
+\end{figure}
+
+The server can read your data. Maybe it promises not to misuse it. Maybe it
+really does behave. But a promise is not a guarantee: employees can snoop,
+databases get hacked, and companies change their policies.
+
+\subsection{The idea behind this project}
+
+What if the server could do its job \emph{without ever opening the envelope}?
+
+That sounds impossible, and for a long time it was. The technology that makes
+it possible is called \textbf{homomorphic encryption}. This project is a
+working demonstration of it, using a real medical task: predicting whether a
+breast tumour is likely to be benign or malignant.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[cbox] (you) {\textbf{Hospital}\\ holds the only key};
+  \node[gbox, right=3.6cm of you] (cloud) {\textbf{Cloud server}\\ has the model,\\ \emph{no key}};
+  \draw[arrow] ([yshift=6pt]you.east) -- node[above, font=\scriptsize] {locked data}
+       ([yshift=6pt]cloud.west);
+  \draw[arrow] ([yshift=-6pt]cloud.west) -- node[below, font=\scriptsize] {locked answer}
+       ([yshift=-6pt]you.east);
+  \node[below=0.5cm of cloud, font=\scriptsize, text=good, align=center]
+       {The server computes on locked data.\\ It \emph{cannot} read it, even if it wanted to.};
+\end{tikzpicture}
+\caption{This project's way. The envelope never gets opened.}
+\end{figure}
+
+\begin{plainbox}
+The server is like a factory worker wearing thick gloves, working inside a
+sealed glovebox. They can move things around, combine them, and hand you back
+a finished product. But they never actually touch or see what is inside. Only
+you have the key that opens the box.
+\end{plainbox}
+
+\subsection{Why it matters}
+
+Trust becomes unnecessary. You are not relying on the cloud provider's good
+behaviour, their security team, or their privacy policy. Even if the server is
+completely hacked and an attacker steals everything on it, they get scrambled
+numbers and nothing else, because the key that unscrambles them was never
+there in the first place.
+
+% =====================================================================
+\section{What does it do?}
+
+Concretely, the project does this:
+
+\begin{enumerate}[leftmargin=*, itemsep=3pt]
+  \item Trains a medical model that looks at 30 measurements from a breast
+        tumour biopsy (size, texture, smoothness, and so on) and predicts
+        whether it is benign or malignant.
+  \item Encrypts a patient's 30 measurements on the patient's own computer.
+  \item Sends only the encrypted version to a server.
+  \item Has the server compute the prediction \textbf{directly on the encrypted
+        numbers}.
+  \item Sends the still-encrypted answer back.
+  \item Decrypts the answer, on the patient's computer, using the secret key
+        that never left it.
+\end{enumerate}
+
+And then it \emph{proves the whole thing actually worked}, which is the part
+that makes it a real project rather than a toy:
+
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+  \item The encrypted answer matches the ordinary, unencrypted answer for
+        \textbf{all 114 test patients} --- agreement is 100\%, and the largest
+        difference between the two is about $0.000000035$.
+  \item An ``attacker'' script tries to break the encryption and fails.
+  \item Two different hospitals use the same server at the same time and cannot
+        read each other's results.
+\end{itemize}
+
+\begin{keyidea}
+The result is not \emph{approximately} right or \emph{usually} right. Encrypted
+prediction and normal prediction give the same medical answer every single
+time, on every patient tested. Privacy costs nothing in accuracy here.
+\end{keyidea}
+
+% =====================================================================
+\section{How does it work?}
+
+\subsection{First, what is encryption?}
+
+Ordinary encryption turns readable information into scrambled nonsense using a
+key. Only someone with the key can turn it back.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[pbx] (a) {\texttt{17.5}};
+  \node[sbox, right=1.7cm of a] (b) {\texttt{8f3a\ldots}\\ \scriptsize scrambled};
+  \node[pbx, right=1.7cm of b] (c) {\texttt{17.5}};
+  \draw[arrow] (a) -- node[above, font=\scriptsize] {lock} (b);
+  \draw[arrow] (b) -- node[above, font=\scriptsize] {unlock} (c);
+  \node[below=0.15cm of b, font=\scriptsize] {needs the key};
+\end{tikzpicture}
+\caption{Ordinary encryption: lock, then unlock.}
+\end{figure}
+
+The catch is that scrambled data is \emph{useless} for computing. You cannot
+add two scrambled numbers and get anything meaningful. So normally, to do maths
+on data, you must unlock it first --- which is exactly the moment your privacy
+disappears.
+
+\subsection{The magic trick: homomorphic encryption}
+
+Homomorphic encryption is special. With it, you \emph{can} do maths on the
+scrambled numbers, and the answer stays correct.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.9cm]
+  % top row: plaintext
+  \node[pbx] (p1) {$5$};
+  \node[font=\small, right=0.5cm of p1] (plus) {$+$};
+  \node[pbx, right=0.5cm of plus] (p2) {$3$};
+  \node[font=\small, right=0.5cm of p2] (eq) {$=$};
+  \node[gbox, right=0.5cm of eq] (p3) {$8$};
+  \node[left=0.6cm of p1, font=\scriptsize, align=right] {normal\\ numbers};
+
+  % bottom row: ciphertext
+  \node[sbox, below=1.5cm of p1] (c1) {\scriptsize\texttt{a91f\ldots}};
+  \node[font=\small, right=0.5cm of c1] (plus2) {$+$};
+  \node[sbox, right=0.5cm of plus2] (c2) {\scriptsize\texttt{c40e\ldots}};
+  \node[font=\small, right=0.5cm of c2] (eq2) {$=$};
+  \node[sbox, right=0.5cm of eq2] (c3) {\scriptsize\texttt{7bd2\ldots}};
+  \node[left=0.6cm of c1, font=\scriptsize, align=right] {locked\\ numbers};
+
+  \draw[dashline] (p1) -- node[right, font=\scriptsize] {lock} (c1);
+  \draw[dashline] (p2) -- node[right, font=\scriptsize] {lock} (c2);
+  \draw[dashline] (c3) -- node[right, font=\scriptsize] {unlock $\rightarrow 8$} (p3);
+\end{tikzpicture}
+\caption{Add two locked numbers, unlock the result, and you get the right
+answer. The person doing the addition never saw $5$, $3$, or $8$.}
+\end{figure}
+
+\begin{plainbox}
+It is like a vending machine that can make change without the coins ever
+leaving a sealed bag. The machine shuffles the bag correctly, and when you open
+it at home, the right amount is inside.
+\end{plainbox}
+
+The specific scheme used here is called \textbf{CKKS}. It supports two
+operations on locked numbers: \textbf{addition} and \textbf{multiplication}.
+That sounds limited, but it is enough --- because the medical prediction is
+built entirely out of adding and multiplying.
+
+\subsection{The prediction itself is just multiply-and-add}
+
+The model is a \emph{logistic regression}. Do not let the name scare you. It
+works like a weighted scorecard:
+
+\begin{equation*}
+\text{score} = (w_1 \times x_1) + (w_2 \times x_2) + \cdots + (w_{30} \times x_{30}) + b
+\end{equation*}
+
+Here $x_1 \ldots x_{30}$ are the patient's 30 measurements, and $w_1 \ldots
+w_{30}$ are ``weights'' the model learned during training --- basically, how
+important each measurement is. $b$ is a starting offset.
+
+\begin{plainbox}
+It is a scorecard. Each measurement gets multiplied by how much it matters,
+and everything is added up. A high total means one diagnosis, a low total means
+the other. That is all.
+\end{plainbox}
+
+Because this formula is \emph{only} multiplication and addition, and CKKS
+supports exactly those two operations, the server can compute the whole
+scorecard on encrypted measurements. This is the heart of the project.
+
+\subsection{The full journey of one prediction}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.75cm]
+  \node[cbox, text width=6.4cm] (s1)
+    {\textbf{1. Make a pair of keys} \\
+     \scriptsize The patient's computer creates a \emph{secret key} (unlocks) and a
+     \emph{public key} (locks). The secret key never leaves this computer.};
+  \node[cbox, below=of s1, text width=6.4cm] (s2)
+    {\textbf{2. Prepare the measurements} \\
+     \scriptsize Rescale the 30 raw numbers to a standard range, using published
+     statistics. Nothing sensitive here --- it is like following an
+     instruction manual.};
+  \node[cbox, below=of s2, text width=6.4cm] (s3)
+    {\textbf{3. Lock them} \\
+     \scriptsize The 30 numbers become about 331\,KB of scrambled data.};
+  \node[sbox, below=of s3, text width=6.4cm] (s4)
+    {\textbf{4. Send to the server} \\
+     \scriptsize Only the locked version travels. The secret key stays home.};
+  \node[sbox, below=of s4, text width=6.4cm] (s5)
+    {\textbf{5. The server computes} \\
+     \scriptsize It multiplies and adds the locked numbers with its model
+     weights. It has no key, so it cannot see any of it.};
+  \node[sbox, below=of s5, text width=6.4cm] (s6)
+    {\textbf{6. Send the locked answer back} \\
+     \scriptsize The server never knows what it just calculated.};
+  \node[gbox, below=of s6, text width=6.4cm] (s7)
+    {\textbf{7. Unlock and read} \\
+     \scriptsize The patient's computer decrypts the score and converts it into
+     a probability, e.g. ``99.2\% likely benign''.};
+
+  \foreach \a/\b in {s1/s2, s2/s3, s3/s4, s4/s5, s5/s6, s6/s7}
+     \draw[arrow] (\a) -- (\b);
+
+  % side labels
+  \node[right=0.35cm of s2, font=\scriptsize\bfseries, text=accent, rotate=-90]
+       {PATIENT SIDE};
+  \node[right=0.35cm of s5, font=\scriptsize\bfseries, text=warn, rotate=-90]
+       {SERVER SIDE};
+\end{tikzpicture}
+\caption{One encrypted prediction, start to finish. Blue steps happen on the
+patient's own machine; orange steps happen on the untrusted server.}
+\end{figure}
+
+\begin{keyidea}
+Notice where the secret key is: only in steps 1 and 7, both on the patient's
+computer. The server (steps 4--6) does the actual work while holding nothing
+that could unlock anything.
+\end{keyidea}
+
+\subsection{Two ways to pack the data}
+
+Encrypting things is slow, so the project includes a clever speed-up. A single
+CKKS ``locked box'' can hold thousands of numbers in separate slots, and any
+operation applies to every slot at once. This is like a spreadsheet formula
+that fills down an entire column in one action.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.95, transform shape]
+  % Mode A
+  \node[font=\bfseries\small] at (0,2.5) {Mode A: one box per patient};
+  \foreach \i/\y in {1/1.7, 2/1.1, 3/0.5} {
+    \draw[draw=warn, fill=orange!5, rounded corners=2pt] (-1.6,\y-0.22) rectangle (1.6,\y+0.22);
+    \node[font=\scriptsize] at (0,\y) {Patient \i: all 30 measurements};
+  }
+  \node[font=\scriptsize, align=center] at (0,-0.15)
+    {3 patients $=$ 3 boxes $=$ 3 requests\\ \textcolor{bad}{slower}};
+
+  % Mode B
+  \node[font=\bfseries\small] at (7,2.5) {Mode B: one box per measurement};
+  \foreach \i/\y in {1/1.7, 2/1.1, 3/0.5} {
+    \draw[draw=good, fill=green!5, rounded corners=2pt] (5.4,\y-0.22) rectangle (8.6,\y+0.22);
+    \node[font=\scriptsize] at (7,\y) {Measurement \i, for \emph{all} patients};
+  }
+  \node[font=\scriptsize, align=center] at (7,-0.15)
+    {all patients $=$ 30 boxes $=$ 1 request\\ \textcolor{good}{about 10$\times$ faster per patient}};
+\end{tikzpicture}
+\caption{Turning the problem sideways. Instead of one box per patient, put one
+\emph{measurement} in each box, holding that measurement for everybody.}
+\end{figure}
+
+\begin{plainbox}
+Mode A is like posting 100 separate letters. Mode B is like putting all 100
+messages into one parcel. Same content, far less postage and handling.
+\end{plainbox}
+
+Mode B has a second, less obvious benefit. In Mode A, the server must add up
+numbers \emph{inside} one box, which needs an extra set of large ``rotation
+keys'' --- about 35\,MB. In Mode B, the adding happens \emph{across} boxes,
+which needs no rotation keys at all. The data the client must upload once drops
+from \textbf{35.3\,MB to 1.86\,MB}.
+
+% =====================================================================
+\section{Going further: three advanced features}
+
+The basic version stops slightly short of the finish line: the server produces
+a raw score, and the patient's computer does the final small step of turning
+that score into a percentage. That is perfectly reasonable, but it means the
+server is not computing the \emph{entire} model. Three additions push further.
+
+\subsection{Feature 1: doing the last step under encryption too}
+
+Turning a score into a probability uses a function called the \emph{sigmoid},
+an S-shaped curve that squashes any number into a value between 0 and 1.
+
+The problem: a sigmoid is not made of additions and multiplications, so CKKS
+cannot compute it. The standard workaround is to replace the curve with a
+\emph{polynomial} --- a formula like $c_0 + c_1z + c_2z^2 + \cdots$ --- which
+\emph{is} only additions and multiplications, and which follows roughly the
+same shape.
+
+\begin{honest}[The trap, and the most interesting finding in the project]
+A polynomial only imitates the S-curve within a limited window. Outside that
+window it does not flatten out like a sigmoid does --- it shoots off towards
+infinity. This project's original model produces scores from $-52$ to $+15$,
+which is far wider than any affordable polynomial can cover. Feeding it a
+score of $-52$ returns roughly $4{,}700{,}000$ where a probability between 0
+and 1 belongs.
+\end{honest}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=1.0]
+  \draw[->, draw=line] (-3.4,0) -- (3.6,0) node[right, font=\scriptsize] {score};
+  \draw[->, draw=line] (0,-0.8) -- (0,2.3) node[above, font=\scriptsize] {probability};
+  \fill[good, opacity=0.10] (-2,-0.8) rectangle (2,2.3);
+  \node[font=\scriptsize, text=good] at (0,-0.55) {window where the copy works};
+  % Both curves are clipped to the plotting area, so the diverging one
+  % leaves the frame tidily instead of overrunning the figure.
+  \begin{scope}
+    \clip (-3.4,-0.8) rectangle (3.6,2.3);
+    % the real sigmoid: flattens out at both ends
+    \draw[thick, draw=ink, domain=-3.3:3.3, samples=100, smooth]
+        plot (\x, {1.6/(1+exp(-2*\x))});
+    % the polynomial copy: tracks it in the middle, escapes at the edges
+    \draw[thick, draw=bad, dashed, domain=-3.0:3.0, samples=100, smooth]
+        plot (\x, {1.6/(1+exp(-2*\x)) + 0.016*(\x)^5});
+  \end{scope}
+  \node[font=\scriptsize, text=ink] at (2.6,1.85) {real sigmoid};
+  \node[font=\scriptsize, text=bad] at (-2.35,-0.35) {copy runs away};
+\end{tikzpicture}
+\caption{Inside the shaded window the polynomial copy is excellent. Outside it,
+it escapes towards infinity instead of flattening.}
+\end{figure}
+
+Measured results, which show there is no easy escape:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}ccrr@{}}
+\toprule
+\textbf{Polynomial} & \textbf{Window} & \textbf{Error inside} & \textbf{Value at score $=-52$} \\
+\midrule
+degree 3 & $\pm 6$  & 0.0816 & $426$ \\
+degree 7 & $\pm 6$  & \textcolor{good}{0.0144} & $4{,}700{,}000$ \\
+degree 7 & $\pm 16$ & 0.1059 & $18{,}000$ \\
+degree 9 & $\pm 56$ & \textcolor{bad}{0.2816} & $0.0498$ \\
+\bottomrule
+\end{tabular}
+\caption{Widening the window to cover every score (last row) ruins accuracy
+\emph{everywhere}: an error of 0.28 is meaningless for a probability.}
+\end{table}
+
+\textbf{The fix is not a better polynomial --- it is a different model.} The
+project trains a \emph{second} model, deliberately restrained so its scores
+stay inside $\pm 6$, where a degree-7 polynomial is very accurate.
+
+\begin{honest}
+Restraining the model costs accuracy: \textbf{98.25\% drops to 95.61\%}. That
+is the honest price of moving the last step onto the server, and the project
+states it plainly rather than hiding it. If you only need the diagnosis
+(benign or malignant), the simpler and \emph{more accurate} basic version is
+the better choice.
+\end{honest}
+
+This produced the single most useful number in the whole project:
+
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Error caused by \textbf{encryption} & $0.000116$ \\
+Error caused by \textbf{copying the S-curve} & $0.0402$ \quad (about 347$\times$ larger) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{keyidea}
+Encryption is \emph{not} what costs you accuracy. Replacing the S-curve with a
+polynomial is, by a factor of several hundred. This is a genuinely useful thing
+to know before blaming cryptography for a bad model.
+\end{keyidea}
+
+\subsection{Feature 2: a neural network on encrypted data}
+
+A neural network is a more powerful model, but it needs an \emph{activation
+function} --- a non-linear step between its layers. The popular ones (like
+ReLU) cannot be computed by CKKS, for the same reason the sigmoid cannot.
+
+The solution is neat: instead of picking a popular activation and struggling to
+approximate it, \emph{pick the one the encryption can already do}. Squaring a
+number ($x \times x$) is just multiplication, so CKKS handles it natively. The
+network is then trained from the start to work with squaring.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.5cm]
+  \node[cbox] (in) {30 encrypted\\ measurements};
+  \node[pbox, right=1.5cm of in] (l1) {multiply \& add\\ \scriptsize (layer 1)};
+  \node[pbox, right=1.4cm of l1] (sq) {\textbf{square it}\\ \scriptsize $x \times x$};
+  \node[pbox, right=1.4cm of sq] (l2) {multiply \& add\\ \scriptsize (layer 2)};
+  \node[gbox, right=1.5cm of l2] (out) {encrypted\\ answer};
+  \foreach \a/\b in {in/l1, l1/sq, sq/l2, l2/out} \draw[arrow] (\a) -- (\b);
+  \node[below=0.3cm of sq, font=\scriptsize, align=center, text=purple]
+       {the only non-linear step\\ CKKS can do for free};
+\end{tikzpicture}
+\caption{The encrypted neural network: 30 inputs, 4 hidden units, 1 output.}
+\end{figure}
+
+\begin{plainbox}
+Rather than asking the encryption to do something it is bad at, the network was
+redesigned around what the encryption is already good at. That is usually the
+smarter engineering move.
+\end{plainbox}
+
+Squaring is awkward to train with, because it has no ceiling --- values can
+explode. Heavy ``weight decay'' (a technique that keeps the numbers small)
+mattered far more than making the network bigger. Without it the network
+memorised the training data: 100\% on training, only 93\% on new patients.
+With it, the encrypted network reaches \textbf{98.25\% accuracy}, matching the
+simple model, and agrees with its own unencrypted version on 114 out of 114
+patients.
+
+\subsection{Feature 3: many hospitals, one server}
+
+If two hospitals use the same server, can one read the other's results?
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[cbox] (h1) {\textbf{Mercy General}\\ \scriptsize key A};
+  \node[cbox, below=1.5cm of h1] (h2) {\textbf{St.\ Jude}\\ \scriptsize key B};
+  \coordinate (mid) at ($(h1)!0.5!(h2)$);
+  \node[sbox, right=3.2cm of mid] (srv) {\textbf{Shared server}\\ \scriptsize no keys at all};
+  \draw[arrow] (h1) -- (srv);
+  \draw[arrow] (h2) -- (srv);
+  \draw[dashline, draw=bad] (h2) to[bend right=42]
+      node[left, font=\scriptsize, text=bad, align=center] {tries to read\\ Mercy's result} (h1);
+  \node[below=0.35cm of h2, font=\scriptsize, text=bad, align=center]
+      {result: \texttt{-9.6e+18}\ \ --- pure noise};
+\end{tikzpicture}
+\caption{Each hospital makes its own keys. Neither the server nor the other
+hospital can read anything.}
+\end{figure}
+
+Tested, and the answer is no: using the wrong key returns numbers like
+$-9{,}600{,}000{,}000{,}000{,}000{,}000$ instead of a medical score.
+
+\begin{honest}[Two things this test found, both worth knowing]
+\textbf{1.} A wrong-key decryption \emph{does not produce an error message}. It
+silently returns garbage. If you write software around this, do not expect a
+crash to warn you.
+
+\textbf{2.} The test exposed a genuine weakness in this demo: the
+\texttt{client\_id} that identifies a hospital is just a label, \emph{not a
+password}. One hospital could send data using another's label. No private data
+leaks (the reply is still only readable with the right key), but a real
+deployment would need proper login. Finding this was the point of running the
+test, and it is documented rather than swept aside.
+\end{honest}
+
+% =====================================================================
+\section{Is it actually secure?}
+
+The project includes an attacker script that plays the role of a hacker who
+has completely taken over the server. It has the scrambled data and the public
+key, and it tries to break in.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}p{6.6cm}p{7.6cm}@{}}
+\toprule
+\textbf{Attack attempted} & \textbf{Result} \\
+\midrule
+Search the scrambled bytes for the original number & Not found anywhere \\
+Measure how random the scrambled data looks &
+  7.97 out of a maximum 8.0 --- statistically indistinguishable from noise \\
+Rebuild the key from public information and unlock &
+  Fails with a clear error: there is no secret key \\
+Encrypt a guessed value and compare it byte-for-byte &
+  Fails --- CKKS adds fresh randomness every time, so the same number encrypts
+  differently on every attempt \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{honest}[The most important sentence in this report]
+None of this is a mathematical \emph{proof} of security. A script failing to
+break something is \textbf{evidence, not proof}. The real security of CKKS
+comes from a hard mathematical problem called Ring-LWE, proven in academic
+papers, not from this demo. Anyone presenting this project should say so
+plainly --- claiming ``we proved it is secure'' would collapse under the first
+follow-up question.
+\end{honest}
+
+% =====================================================================
+\section{The price you pay: speed}
+
+Nothing here is free. Encrypted computing is far slower than normal computing,
+and the more complicated the calculation, the slower it gets.
+
+The reason is a budget system. Each multiplication on locked data uses up one
+``level'' from a fixed allowance. More levels means bigger, slower machinery:
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.9, transform shape]
+  \node[font=\small\bfseries] at (-2.6,1.2) {Simple job};
+  \foreach \i in {0,...,3} {
+    \ifnum\i<1 \def\blkfill{good!35}\else\def\blkfill{soft}\fi
+    \draw[fill=\blkfill, draw=line] (\i*0.85,0.85) rectangle (\i*0.85+0.7,1.55);
+  }
+  \node[font=\scriptsize, right=0.15cm] at (3.5,1.2) {uses 1 level $\rightarrow$ small \& fast};
+
+  \node[font=\small\bfseries] at (-2.6,-0.4) {Hard job};
+  \foreach \i in {0,...,5} {
+    \ifnum\i<5 \def\blkfill{bad!25}\else\def\blkfill{soft}\fi
+    \draw[fill=\blkfill, draw=line] (\i*0.85,-0.75) rectangle (\i*0.85+0.7,-0.05);
+  }
+  \node[font=\scriptsize, right=0.15cm] at (5.2,-0.4) {uses 5 levels $\rightarrow$ big \& slow};
+\end{tikzpicture}
+\caption{The depth budget. Each shaded block is one multiplication spent. A
+longer budget forces bigger cryptographic settings, which slows everything
+down.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lccrr@{}}
+\toprule
+\textbf{Method} & \textbf{Levels used} & \textbf{Upload once} & \textbf{Time per patient} & \textbf{Accuracy} \\
+\midrule
+Basic scorecard (encrypted score) & 1 & 1.86\,MB & $\sim$6--7\,ms & 98.25\% \\
+With S-curve on server            & 5 & 7.90\,MB & $\sim$52--55\,ms & 95.61\% \\
+Neural network                    & 3 & 7.90\,MB & $\sim$58--62\,ms & 98.25\% \\
+\bottomrule
+\end{tabular}
+\caption{Measured on a Windows 11 laptop. Timings vary by roughly $\pm$15\%
+between runs; treat them as rough magnitudes, not stopwatch readings.}
+\end{table}
+
+\begin{plainbox}
+Encrypted prediction takes tens of milliseconds instead of microseconds. That
+is thousands of times slower --- but still fast enough to be genuinely usable
+for a medical result you wait a moment for.
+\end{plainbox}
+
+\begin{figure}[H]
+\centering
+\IfFileExists{advanced-results.png}
+  {\includegraphics[width=\linewidth]{advanced-results.png}}
+  {\fbox{\parbox{0.9\linewidth}{\centering\vspace{1.2em}
+   \textit{advanced-results.png not found --- keep it in the same folder as this file.}
+   \vspace{1.2em}}}}
+\caption{The three methods compared: time, budget used, and accuracy.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\IfFileExists{benchmark-results.png}
+  {\includegraphics[width=\linewidth]{benchmark-results.png}}
+  {\fbox{\parbox{0.9\linewidth}{\centering\vspace{1.2em}
+   \textit{benchmark-results.png not found.}\vspace{1.2em}}}}
+\caption{Left: every dot sits on the diagonal line, meaning the encrypted
+answer matched the normal answer for all 114 patients. Right: batching is about
+ten times cheaper per patient.}
+\end{figure}
+
+% =====================================================================
+\section{Tech stack}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}llp{7.6cm}@{}}
+\toprule
+\textbf{Tool} & \textbf{Version} & \textbf{What it is doing here, in plain words} \\
+\midrule
+Python        & 3.14 & The language everything is written in. \\
+TenSEAL       & 0.3.17 & Does the homomorphic encryption. A friendly wrapper
+                         around Microsoft SEAL, a serious C++ cryptography
+                         library. \\
+Microsoft SEAL & (inside TenSEAL) & The actual cryptographic engine doing the
+                         heavy mathematics. \\
+Flask         & 3.1 & Turns the ``server'' into a small web service that
+                         accepts requests. \\
+scikit-learn  & 1.9 & Trains the medical model, and provides the breast-cancer
+                         dataset. \\
+NumPy         & 2.5 & Fast number crunching; also used to hand-write the neural
+                         network. \\
+Matplotlib    & 3.11 & Draws the result charts. \\
+pytest        & --- & Runs 16 automated tests that check the results stay
+                         correct. \\
+Requests      & --- & Lets the patient-side script talk to the server. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Key technical terms, decoded.}
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lp{10.2cm}@{}}
+\toprule
+\textbf{Term} & \textbf{Plain meaning} \\
+\midrule
+CKKS & The style of homomorphic encryption used. Works with decimal numbers
+       and is approximate --- perfect for probabilities. \\
+Ring-LWE & The hard maths problem that makes CKKS secure. Breaking it is
+       believed to be infeasible, even for quantum computers. \\
+Ciphertext & A locked number. \\
+Public context & The lock, safe to share with the server. \\
+Secret key & The unlock. Never leaves the patient's computer. \\
+Galois / rotation keys & Extra keys needed to shuffle numbers \emph{within} one
+       locked box. Large (35\,MB); avoided entirely by Mode B packing. \\
+SIMD packing & Storing many numbers in one locked box and operating on all of
+       them at once. \\
+Multiplicative depth & How many multiplications a calculation needs. The
+       budget that decides speed. \\
+Bootstrapping & A refresh technique for very deep calculations. Not available
+       in TenSEAL, which is why this project stays shallow. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{What is in the project folder}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lp{9.4cm}@{}}
+\toprule
+\textbf{File} & \textbf{What it does} \\
+\midrule
+\texttt{train\_model.py}      & Trains the scorecard model. Also trains the
+                                restrained version needed for the S-curve. \\
+\texttt{train\_nn.py}         & Trains the square-activation neural network. \\
+\texttt{server.py}            & The cloud server. Holds the model, never a key.
+                                Has a web page at \texttt{/} listing what it
+                                offers. \\
+\texttt{client.py}            & Simplest version: one patient per request. Read
+                                this one first. \\
+\texttt{client\_batch.py}     & Fast version: every patient in one request. \\
+\texttt{client\_proba.py}     & Server does the S-curve too, under encryption. \\
+\texttt{client\_nn.py}        & Runs the neural network on encrypted data. \\
+\texttt{attacker\_demo.py}    & Tries to break the encryption, and fails. \\
+\texttt{multi\_tenant\_demo.py} & Two hospitals sharing one server. \\
+\texttt{he\_sigmoid.py}       & The S-curve copy, and why its window matters. \\
+\texttt{he\_params.py}        & The encryption settings, in one place. \\
+\texttt{benchmark.py}         & Speed and correctness for the basic methods. \\
+\texttt{benchmark\_advanced.py} & Speed and correctness for all three methods. \\
+\texttt{run\_all.py}          & Runs everything with a single command. \\
+\texttt{tests/}               & 16 automated tests. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{How to run it}
+
+Everything, with one command. It starts the server, runs every demo, shuts the
+server down, redraws the charts, and saves all output to
+\texttt{results.txt}:
+
+\begin{lstlisting}
+cd "C:\Users\thema\Downloads\Cryptography Project"
+.venv\Scripts\python.exe run_all.py
+\end{lstlisting}
+
+Add \texttt{-{}-quick} to skip the two slow benchmarks.
+
+To watch the server and patient talk to each other live, use two terminals.
+In the first:
+
+\begin{lstlisting}
+.venv\Scripts\python.exe server.py
+\end{lstlisting}
+
+In the second:
+
+\begin{lstlisting}
+.venv\Scripts\python.exe client_nn.py
+\end{lstlisting}
+
+The first window narrates what the server is doing (``computing on it without
+ever decrypting it'') while the second prints real predictions the server never
+saw. That side-by-side contrast is the clearest demonstration of the whole
+idea.
+
+\begin{plainbox}
+Use \texttt{.venv\textbackslash Scripts\textbackslash python.exe}, not plain
+\texttt{python}. That path points to the private set of installed libraries
+this project needs.
+\end{plainbox}
+
+% =====================================================================
+\section{Honest limitations}
+
+A good project knows its own weak spots. These are real and stated openly.
+
+\begin{enumerate}[leftmargin=*, itemsep=4pt]
+  \item \textbf{CKKS is approximate.} Every operation adds a tiny error. Fine
+        for a probability; unsuitable if you needed exact whole numbers, such
+        as for bank balances.
+  \item \textbf{Only addition and multiplication are free.} Anything else must
+        be approximated or moved off the server, with the accuracy costs shown
+        earlier.
+  \item \textbf{The budget is finite.} The neural network uses 3 levels and the
+        S-curve version uses 5. Combining both would need 8 --- more than the
+        settings allow. A deeper network would need bootstrapping, which
+        TenSEAL does not provide.
+  \item \textbf{\texttt{client\_id} is not a password.} It identifies a client
+        but does not authenticate one. A real deployment needs proper logins.
+  \item \textbf{The restrained model gives up real accuracy} (98.25\% to
+        95.61\%) purely to keep its scores inside the polynomial's window.
+  \item \textbf{The model weights are not encrypted.} The server can see its
+        own model. That is fine when the server owns the model, but not if the
+        model owner and the machine's operator were different companies.
+  \item \textbf{It runs on one laptop.} ``The server cannot decrypt this'' has
+        been shown locally, not yet across a real network.
+\end{enumerate}
+
+\subsection*{Sensible next steps}
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+  \item Deploy the server online so the demo crosses a real network.
+  \item Add real authentication, closing the weakness the multi-tenant test found.
+  \item Encrypt the model weights too, so the model owner and the host can be
+        different, mutually distrusting parties.
+  \item Move to a library with bootstrapping (OpenFHE, Lattigo) for deeper networks.
+\end{itemize}
+
+% =====================================================================
+\section{Summary}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{What was measured} & \textbf{Result} \\
+\midrule
+Patients tested & 114 (the full held-out test set) \\
+Agreement, encrypted vs normal prediction & \textbf{100\%} (114/114) \\
+Largest difference between the two & $0.000000035$ \\
+Accuracy, basic encrypted method & 98.25\% \\
+Accuracy, encrypted neural network & 98.25\% \\
+Accuracy, S-curve-on-server method & 95.61\% \\
+Randomness of the scrambled data & 7.97 / 8.0 bits per byte \\
+Successful attacks & 0 of 4 attempted \\
+Automated tests passing & 16 of 16 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{keyidea}[What this project actually demonstrates]
+A cloud server can produce a correct medical prediction from data it is
+mathematically incapable of reading. It costs speed --- tens of milliseconds
+instead of microseconds --- and it costs some flexibility in model design. It
+costs essentially nothing in accuracy. The trust that normally has to be
+extended to a cloud provider simply stops being necessary.
+\end{keyidea}
+
+\vfill
+\begin{center}
+\small\textcolor{ink}{\emph{All figures in this report come from actual runs on
+the project code, not from estimates.}}
+\end{center}
+
+\end{document}
