@@ -146,7 +146,7 @@ python membership_inference.py # does the trained model remember its patients?
 
 # see it in a browser (needs server.py running)
 python demo_ui.py              # http://127.0.0.1:5006
-python -m pytest tests -q      # 113 tests
+python -m pytest tests -q      # 133 tests
 
 # networking (server must be running)
 python adaptive_client.py --n 5 --profile mobile          # picks a layout, runs it

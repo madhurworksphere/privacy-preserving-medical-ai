@@ -39,7 +39,7 @@ Checklist:
       `advanced_results.png` open in an image viewer as a fallback.
 - [ ] No internet needed. Nothing here calls out.
 - [ ] Know three numbers: **97.4%** (federated accuracy), **63%** (the weakest
-      hospital alone), **113** (tests passing).
+      hospital alone), **133** (tests passing).
 
 ---
 
@@ -238,7 +238,7 @@ run.bat multi_tenant_demo.py
 run.bat -m pytest tests -q
 ```
 
-> "113 tests. They pin the failure modes too: that the polynomial diverges
+> "133 tests. They pin the failure modes too: that the polynomial diverges
 > outside its range, that a wrong key recovers noise, that a replayed request
 > is rejected, and that small-order keys are refused."
 
